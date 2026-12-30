@@ -1,0 +1,3821 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HashPage — Zero-Database HTML &amp; ZIP Hosting</title>
+  <meta name="description" content="Zero-database static HTML and ZIP hosting platform with live code editing, password protection, QR sharing, and instant URL hash deployment." />
+  <meta property="og:title" content="HashPage — Zero-Database HTML &amp; ZIP Hosting" />
+  <meta property="og:description" content="Zero-database static HTML and ZIP hosting platform with live code editing, password protection, QR sharing, and instant URL hash deployment." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link id="hp-favicon" rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0D12'/%3E%3Cpath d='M12 8L9 24M23 8L20 24M7 13H25M6 19H24' stroke='%2360A5FA' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+  <!-- Zero-flash mode detection BEFORE body paints -->
+  <script>
+    (function () {
+      var h = window.location.hash || '';
+      var root = document.documentElement;
+      if (h.indexOf('#v=') === 0 && h.length > 3) {
+        root.classList.add('hp-mode-view');
+      } else if (h.indexOf('#p=') === 0 && h.length > 3) {
+        root.classList.add('hp-mode-locked');
+      }
+    })();
+  </script>
+
+  <!-- Fonts: Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- LZ-String loaded synchronously in <head> for instant zero-flash #v= decompression -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- JSZip & QRCode deferred so deployed view mode loads with zero extra weight -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+  <style>
+    :root {
+      --bg-canvas: #0B0D12;
+      --bg-surface: #11141B;
+      --bg-elevated: #171B24;
+      --bg-input: #0D1017;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text-primary: #EDF1F7;
+      --text-secondary: #98A2B3;
+      --text-muted: #667085;
+      --accent: #3B82F6;
+      --accent-hover: #2563EB;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --accent-text: #93C5FD;
+      --success: #10B981;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 16px;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --editor-font-size: 13px;
+      --editor-line-height: 21px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
+    }
+
+    /* Zero-flash Dual Mode Visibility */
+    #viewer-root,
+    #lock-screen,
+    #error-screen {
+      display: none;
+    }
+
+    html.hp-mode-view #studio-app,
+    html.hp-mode-locked #studio-app,
+    html.hp-mode-error #studio-app {
+      display: none !important;
+    }
+
+    html.hp-mode-view #viewer-root {
+      display: block !important;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: #ffffff;
+      z-index: 9999;
+    }
+
+    html.hp-mode-locked #lock-screen {
+      display: flex !important;
+    }
+
+    html.hp-mode-error #error-screen {
+      display: flex !important;
+    }
+
+    #viewer-frame {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      border: none;
+      display: block;
+      background: #ffffff;
+    }
+
+    /* Password Prompt Screen (#p=) & Error Screen */
+    .gate-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse 65% 50% at 50% 15%, rgba(59, 130, 246, 0.14), transparent 70%),
+        radial-gradient(ellipse 50% 45% at 85% 85%, rgba(99, 102, 241, 0.08), transparent 70%),
+        #080A0F;
+      transition: opacity 260ms var(--ease);
+    }
+
+    .gate-backdrop.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .gate-card {
+      width: 100%;
+      max-width: 400px;
+      background: rgba(17, 20, 27, 0.72);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: var(--radius-xl);
+      padding: 32px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
+    }
+
+    .gate-icon-wrap {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-text);
+      margin-bottom: 20px;
+    }
+
+    .gate-icon-wrap.error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.25);
+      color: #FCA5A5;
+    }
+
+    .gate-title {
+      margin: 0 0 8px 0;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .gate-desc {
+      margin: 0 0 24px 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .gate-input-group {
+      position: relative;
+      margin-bottom: 12px;
+    }
+
+    .gate-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 44px 0 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: rgba(11, 13, 18, 0.85);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+
+    .gate-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+    }
+
+    .gate-eye {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 36px;
+      height: 36px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      transition: color 150ms var(--ease);
+    }
+
+    .gate-eye:hover {
+      color: var(--text-primary);
+    }
+
+    .gate-error-msg {
+      min-height: 18px;
+      font-size: 12.5px;
+      color: #FCA5A5;
+      margin: 0 0 14px 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .gate-error-msg:empty {
+      display: none;
+    }
+
+    .gate-submit {
+      width: 100%;
+      height: 44px;
+      border: 0;
+      border-radius: var(--radius-md);
+      background: var(--accent);
+      color: #ffffff;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 150ms var(--ease), transform 120ms var(--ease), opacity 150ms var(--ease);
+    }
+
+    .gate-submit:hover {
+      background: var(--accent-hover);
+    }
+
+    .gate-submit:active {
+      transform: scale(0.99);
+    }
+
+    .gate-submit:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .gate-footer {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .gate-footer a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      transition: color 150ms var(--ease);
+    }
+
+    .gate-footer a:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+    }
+
+    @keyframes hpShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px); }
+      40% { transform: translateX(7px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(4px); }
+    }
+
+    .shake {
+      animation: hpShake 320ms var(--ease);
+    }
+
+    /* =============================================
+       STUDIO WORKSPACE
+       ============================================= */
+    #studio-app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      background: var(--bg-canvas);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Top Header Bar (52px) */
+    .studio-header {
+      height: 52px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 16px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand svg {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    /* Buttons & Controls */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), transform 120ms var(--ease);
+    }
+
+    .btn:hover {
+      background: #1E2330;
+      border-color: var(--border-strong);
+    }
+
+    .btn:active {
+      transform: scale(0.985);
+    }
+
+    .btn:focus-visible,
+    .select-control:focus-visible,
+    .toggle-btn:focus-visible,
+    .icon-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-secondary);
+      height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: transparent;
+      color: var(--text-primary);
+    }
+
+    .btn-ghost.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .btn-danger-ghost:hover {
+      color: #FCA5A5;
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    .select-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .select-control {
+      appearance: none;
+      -webkit-appearance: none;
+      height: 34px;
+      padding: 0 28px 0 11px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 150ms var(--ease), background 150ms var(--ease);
+    }
+
+    .select-control:hover {
+      background: #1E2330;
+      border-color: var(--border-strong);
+    }
+
+    .select-wrap svg {
+      position: absolute;
+      right: 8px;
+      pointer-events: none;
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+    }
+
+    /* Secondary Workspace Toolbar (42px) */
+    .studio-toolbar {
+      min-height: 42px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 16px;
+      background: #0E1117;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .studio-toolbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .toolbar-metrics {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .toolbar-metrics .sep {
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .size-metric {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tier-fast { color: #34D399; }
+    .tier-moderate { color: #FBBF24; }
+    .tier-heavy { color: #F87171; }
+
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Password Switch */
+    .toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: all 150ms var(--ease);
+    }
+
+    .toggle-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .toggle-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: rgba(59, 130, 246, 0.35);
+      color: var(--accent-text);
+    }
+
+    .toggle-btn svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+    }
+
+    .switch-track {
+      width: 26px;
+      height: 15px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      position: relative;
+      transition: background 150ms var(--ease);
+      flex-shrink: 0;
+    }
+
+    .toggle-btn[aria-pressed="true"] .switch-track {
+      background: var(--accent);
+    }
+
+    .switch-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #ffffff;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform 150ms var(--ease);
+    }
+
+    .toggle-btn[aria-pressed="true"] .switch-thumb {
+      transform: translateX(11px);
+    }
+
+    /* Collapsible Password Bar */
+    .password-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      background: rgba(59, 130, 246, 0.06);
+      border-bottom: 1px solid rgba(59, 130, 246, 0.18);
+      flex-shrink: 0;
+    }
+
+    .password-bar.open {
+      display: flex;
+    }
+
+    .pw-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .pw-bar-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent-text);
+      white-space: nowrap;
+    }
+
+    .pw-input-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 280px;
+    }
+
+    .pw-input {
+      width: 100%;
+      height: 30px;
+      padding: 0 32px 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 150ms var(--ease);
+    }
+
+    .pw-input:focus {
+      border-color: var(--accent);
+    }
+
+    .pw-eye-mini {
+      position: absolute;
+      right: 2px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 26px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+    }
+
+    .pw-eye-mini:hover {
+      color: var(--text-primary);
+    }
+
+    .pw-bar-note {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    /* Mobile Segmented Tab Bar */
+    .mobile-tabs {
+      display: none;
+      height: 44px;
+      flex-shrink: 0;
+      padding: 6px 12px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      gap: 4px;
+    }
+
+    .mobile-tab {
+      flex: 1;
+      height: 32px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background 150ms var(--ease), color 150ms var(--ease);
+    }
+
+    .mobile-tab.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+    }
+
+    /* Main Split Workspace */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+    }
+
+    .editor-pane {
+      width: 50%;
+      background: var(--bg-canvas);
+      position: relative;
+    }
+
+    .preview-pane {
+      flex: 1;
+      background: #0F1218;
+      min-width: 0;
+    }
+
+    .upload-tab-pane {
+      display: none;
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 16px;
+      background: var(--bg-canvas);
+    }
+
+    /* Splitter */
+    .splitter {
+      width: 6px;
+      flex-shrink: 0;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      cursor: col-resize;
+      position: relative;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 150ms var(--ease);
+      touch-action: none;
+    }
+
+    .splitter::after {
+      content: '';
+      width: 2px;
+      height: 36px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.14);
+      transition: background 150ms var(--ease), height 150ms var(--ease);
+    }
+
+    .splitter:hover,
+    .splitter.dragging {
+      background: rgba(59, 130, 246, 0.16);
+    }
+
+    .splitter:hover::after,
+    .splitter.dragging::after {
+      background: var(--accent);
+      height: 48px;
+    }
+
+    /* Editor Header Strip */
+    .pane-header {
+      height: 36px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 12px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .pane-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .pane-sub {
+      color: var(--text-muted);
+      font-size: 11.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .preview-devices {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: 26px;
+      height: 24px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 140ms var(--ease), color 140ms var(--ease);
+    }
+
+    .icon-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .icon-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    .icon-btn svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* Code Editor Surface */
+    .editor-surface {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+      background: #0A0C10;
+    }
+
+    .line-gutter {
+      width: 48px;
+      flex-shrink: 0;
+      overflow: hidden;
+      padding: 14px 10px 40px 6px;
+      background: #0C0E14;
+      border-right: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: var(--editor-font-size);
+      line-height: var(--editor-line-height);
+      text-align: right;
+      color: #475467;
+      user-select: none;
+      font-variant-numeric: tabular-nums;
+      white-space: pre;
+    }
+
+    .editor-stack {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .code-highlight,
+    .code-input {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      padding: 14px 18px 48px 14px;
+      border: 0;
+      outline: none;
+      font-family: var(--font-mono);
+      font-size: var(--editor-font-size);
+      line-height: var(--editor-line-height);
+      letter-spacing: 0;
+      tab-size: 2;
+      -moz-tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+      word-wrap: normal;
+      overflow-wrap: normal;
+    }
+
+    .editor-surface.wrap .code-highlight,
+    .editor-surface.wrap .code-input {
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .code-highlight {
+      pointer-events: none;
+      color: #E2E8F0;
+      background: transparent;
+      z-index: 1;
+      overflow: hidden;
+    }
+
+    .code-input {
+      width: 100%;
+      height: 100%;
+      resize: none;
+      background: transparent;
+      color: transparent;
+      caret-color: #60A5FA;
+      z-index: 2;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .code-input::selection {
+      background: rgba(59, 130, 246, 0.34);
+      color: transparent;
+    }
+
+    .editor-surface.plain-mode .code-highlight {
+      display: none;
+    }
+
+    .editor-surface.plain-mode .code-input {
+      color: #E2E8F0;
+    }
+
+    .editor-surface.plain-mode .code-input::selection {
+      color: inherit;
+    }
+
+    /* Syntax Token Colors */
+    .tk-com { color: #64748B; font-style: italic; }
+    .tk-doc { color: #94A3B8; }
+    .tk-tag { color: #7DD3FC; }
+    .tk-pun { color: #64748B; }
+    .tk-atr { color: #A7F3D0; }
+    .tk-str { color: #FCD34D; }
+    .tk-ent { color: #FCA5A5; }
+
+    /* Live Preview Surface */
+    .preview-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      padding: 0;
+      background: #141821;
+      overflow: auto;
+      position: relative;
+    }
+
+    .preview-stage.framed {
+      padding: 20px;
+      background:
+        radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
+        #11151D;
+      background-size: 20px 20px;
+    }
+
+    .preview-frame-shell {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      transition: width 220ms var(--ease);
+    }
+
+    .preview-stage.framed .preview-frame-shell {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.5);
+      min-height: 520px;
+    }
+
+    .preview-frame-shell iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #ffffff;
+    }
+
+    .dragging-split .preview-frame-shell iframe {
+      pointer-events: none;
+    }
+
+    /* Dropzone UI */
+    .dropzone {
+      border: 1.5px dashed rgba(255, 255, 255, 0.18);
+      border-radius: var(--radius-lg);
+      padding: 36px 24px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.02);
+      cursor: pointer;
+      transition: border-color 160ms var(--ease), background 160ms var(--ease);
+    }
+
+    .dropzone:hover,
+    .dropzone.drag-over {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.07);
+    }
+
+    .dropzone-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(59, 130, 246, 0.12);
+      color: var(--accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    .dropzone-title {
+      margin: 0 0 6px 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .dropzone-desc {
+      margin: 0 0 18px 0;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      max-width: 380px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .bundle-report {
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      padding: 14px 16px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .bundle-report-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .bundle-stats-line {
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .large-media-tip {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      background: rgba(245, 158, 11, 0.08);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #FDE68A;
+    }
+
+    .large-media-tip strong {
+      color: #FEF3C7;
+      font-weight: 600;
+    }
+
+    .large-media-list {
+      margin: 8px 0 0 0;
+      padding-left: 16px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #FCD34D;
+    }
+
+    /* Full-window drag overlay */
+    .window-drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 600;
+      background: rgba(11, 13, 18, 0.86);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      pointer-events: none;
+    }
+
+    .window-drop-overlay.active {
+      display: flex;
+    }
+
+    .window-drop-box {
+      border: 2px dashed var(--accent);
+      border-radius: 20px;
+      padding: 48px 56px;
+      text-align: center;
+      background: rgba(59, 130, 246, 0.08);
+    }
+
+    .window-drop-box h2 {
+      margin: 12px 0 6px 0;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .window-drop-box p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: rgba(5, 7, 11, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      transition: opacity 180ms var(--ease);
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+      opacity: 1;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 480px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+      transform: translateY(8px) scale(0.99);
+      transition: transform 200ms var(--ease);
+    }
+
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .modal-body {
+      padding: 20px;
+    }
+
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* QR Modal specific */
+    .qr-meta {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin: 0 0 14px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .url-copy-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .url-input {
+      flex: 1;
+      min-width: 0;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .qr-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      min-height: 240px;
+    }
+
+    .qr-white-box {
+      background: #ffffff;
+      padding: 18px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 0;
+    }
+
+    .qr-white-box img,
+    .qr-white-box canvas {
+      display: block;
+      max-width: 210px;
+      height: auto;
+    }
+
+    .qr-caption {
+      margin: 12px 0 0 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .qr-overflow-msg {
+      text-align: center;
+      max-width: 340px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .qr-overflow-msg strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--text-primary);
+      font-size: 14px;
+    }
+
+    .modal-actions-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .modal-actions-grid .btn {
+      flex: 1;
+      min-width: 120px;
+    }
+
+    /* Inline bundle notice banner in editor */
+    .inline-notice {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      background: rgba(245, 158, 11, 0.1);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.24);
+      font-size: 12px;
+      color: #FDE68A;
+      flex-shrink: 0;
+    }
+
+    .inline-notice.show {
+      display: flex;
+    }
+
+    .inline-notice-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Toast */
+    .toast-region {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      max-width: calc(100vw - 32px);
+    }
+
+    .toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      border-radius: 10px;
+      background: #171C26;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      transform: translateY(10px);
+      opacity: 0;
+      transition: transform 200ms var(--ease), opacity 200ms var(--ease);
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .toast svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .toast.success svg { color: #34D399; }
+    .toast.warning svg { color: #FBBF24; }
+    .toast.error svg { color: #F87171; }
+    .toast.info svg { color: #60A5FA; }
+
+    /* Utility classes */
+    .hide-mobile { display: inline-flex; }
+    .show-mobile { display: none; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    /* Responsive Mobile Layout */
+    @media (max-width: 767px) {
+      .hide-mobile { display: none !important; }
+      .show-mobile { display: inline-flex !important; }
+
+      .studio-header {
+        padding: 0 12px;
+        gap: 8px;
+      }
+
+      .mobile-tabs {
+        display: flex;
+      }
+
+      .studio-toolbar {
+        padding: 6px 12px;
+        gap: 10px;
+      }
+
+      .password-bar {
+        padding: 10px 12px;
+        flex-wrap: wrap;
+      }
+
+      .pw-bar-note {
+        display: none;
+      }
+
+      .pw-input-wrap {
+        max-width: none;
+      }
+
+      .workspace {
+        flex-direction: column;
+      }
+
+      .splitter {
+        display: none !important;
+      }
+
+      .editor-pane,
+      .preview-pane {
+        width: 100% !important;
+        height: 100%;
+      }
+
+      .workspace[data-mobile-tab="code"] .editor-pane { display: flex; }
+      .workspace[data-mobile-tab="code"] .preview-pane { display: none; }
+      .workspace[data-mobile-tab="code"] .upload-tab-pane { display: none; }
+
+      .workspace[data-mobile-tab="preview"] .editor-pane { display: none; }
+      .workspace[data-mobile-tab="preview"] .preview-pane { display: flex; }
+      .workspace[data-mobile-tab="preview"] .upload-tab-pane { display: none; }
+
+      .workspace[data-mobile-tab="upload"] .editor-pane { display: none; }
+      .workspace[data-mobile-tab="upload"] .preview-pane { display: none; }
+      .workspace[data-mobile-tab="upload"] .upload-tab-pane { display: block; }
+
+      .preview-stage.framed {
+        padding: 10px;
+      }
+
+      .line-gutter {
+        width: 38px;
+        padding-right: 7px;
+      }
+
+      .toast-region {
+        left: 16px;
+        right: 16px;
+        bottom: 16px;
+      }
+
+      .btn-mobile-deploy {
+        height: 36px;
+        padding: 0 12px;
+      }
+
+      .mobile-template-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================
+       PUBLIC DEPLOYED SITE VIEWER (#v=<compressed>)
+       Full-screen, zero chrome, indistinguishable from a real site
+       ========================================================= -->
+  <div id="viewer-root" aria-label="Deployed site"></div>
+
+  <!-- =========================================================
+       PASSWORD-PROTECTED SITE GATE (#p=<encrypted>)
+       Minimal glassmorphism screen
+       ========================================================= -->
+  <div id="lock-screen" class="gate-backdrop" role="dialog" aria-labelledby="lock-title" aria-modal="true">
+    <div class="gate-card" id="lock-card">
+      <div class="gate-icon-wrap" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <h1 class="gate-title" id="lock-title">Protected Page</h1>
+      <p class="gate-desc">Enter the password to decrypt and open this deployed site.</p>
+      <form id="unlock-form" autocomplete="off">
+        <div class="gate-input-group">
+          <label for="unlock-password" class="sr-only">Password</label>
+          <input id="unlock-password" class="gate-input" type="password" placeholder="Enter password" required autofocus />
+          <button type="button" class="gate-eye" id="unlock-eye" aria-label="Show password">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+        <p id="unlock-error" class="gate-error-msg" role="alert"></p>
+        <button type="submit" id="unlock-submit" class="gate-submit">Unlock Site</button>
+      </form>
+      <div class="gate-footer">
+        <span>AES-256-GCM · Decrypted locally</span>
+        <a href="#" id="lock-open-studio">Open Editor</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       INVALID / CORRUPTED LINK ERROR SCREEN
+       ========================================================= -->
+  <div id="error-screen" class="gate-backdrop" role="alertdialog" aria-labelledby="error-title" aria-modal="true">
+    <div class="gate-card">
+      <div class="gate-icon-wrap error" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+      <h1 class="gate-title" id="error-title">Unable to Open Link</h1>
+      <p class="gate-desc" id="error-desc">This URL hash appears incomplete or corrupted. Verify that the full link was copied without truncation.</p>
+      <button type="button" id="error-open-studio" class="gate-submit">Open HashPage Editor</button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       IMMEDIATE BOOTSTRAP SCRIPT FOR #v= / #p= (ZERO EDITOR FLASH)
+       ========================================================= -->
+  <script>
+    (function () {
+      var origFaviconHref = (document.getElementById('hp-favicon') || {}).href || '';
+
+      function applyDeployedMetadata(html) {
+        try {
+          var parser = new DOMParser();
+          var doc = parser.parseFromString(html, 'text/html');
+          var titleEl = doc.querySelector('title');
+          if (titleEl && titleEl.textContent && titleEl.textContent.trim()) {
+            document.title = titleEl.textContent.trim();
+          } else {
+            document.title = 'Deployed Page';
+          }
+          var iconEl = doc.querySelector('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]');
+          var favLink = document.getElementById('hp-favicon');
+          if (favLink) {
+            if (iconEl) {
+              var href = (iconEl.getAttribute('href') || '').trim();
+              if (href && /^(data:|https?:\/\/|\/\/)/i.test(href)) {
+                favLink.href = href;
+              }
+            } else {
+              favLink.href = 'data:image/svg+xml,' + encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#181C26"/><circle cx="16" cy="16" r="6" fill="#60A5FA"/></svg>'
+              );
+            }
+          }
+        } catch (err) {
+          document.title = 'Deployed Page';
+        }
+      }
+
+      function mountFullScreenSite(html) {
+        var root = document.getElementById('viewer-root');
+        if (!root) return;
+        root.innerHTML = '';
+        var iframe = document.createElement('iframe');
+        iframe.id = 'viewer-frame';
+        iframe.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin');
+        iframe.setAttribute('allow', 'clipboard-write; fullscreen');
+        iframe.setAttribute('title', 'Deployed Site');
+        iframe.srcdoc = html;
+        root.appendChild(iframe);
+        applyDeployedMetadata(html);
+        document.documentElement.classList.remove('hp-mode-locked', 'hp-mode-error');
+        document.documentElement.classList.add('hp-mode-view');
+      }
+
+      function showErrorScreen(message) {
+        var desc = document.getElementById('error-desc');
+        if (desc && message) desc.textContent = message;
+        document.documentElement.classList.remove('hp-mode-view', 'hp-mode-locked');
+        document.documentElement.classList.add('hp-mode-error');
+      }
+
+      function base64UrlToBytes(b64u) {
+        var b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      function bytesToBase64Url(bytes) {
+        var chunkSize = 0x8000;
+        var parts = [];
+        for (var i = 0; i < bytes.length; i += chunkSize) {
+          var sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+          parts.push(String.fromCharCode.apply(null, sub));
+        }
+        return btoa(parts.join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+      }
+
+      async function deriveAesKey(password, salt, usages) {
+        var enc = new TextEncoder();
+        var keyMaterial = await crypto.subtle.importKey(
+          'raw',
+          enc.encode(password),
+          { name: 'PBKDF2' },
+          false,
+          ['deriveKey']
+        );
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: salt, iterations: 100000, hash: 'SHA-256' },
+          keyMaterial,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          usages
+        );
+      }
+
+      async function encryptHtml(html, password) {
+        if (!window.crypto || !window.crypto.subtle) {
+          throw new Error('Password encryption requires a secure browser context (HTTPS or localhost).');
+        }
+        var compressed = LZString.compressToUint8Array(html);
+        var salt = crypto.getRandomValues(new Uint8Array(16));
+        var iv = crypto.getRandomValues(new Uint8Array(12));
+        var key = await deriveAesKey(password, salt, ['encrypt']);
+        var cipherBuffer = await crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv: iv },
+          key,
+          compressed
+        );
+        var cipherBytes = new Uint8Array(cipherBuffer);
+        var packed = new Uint8Array(1 + 16 + 12 + cipherBytes.length);
+        packed[0] = 1; // v1 AES-GCM + LZString Uint8Array
+        packed.set(salt, 1);
+        packed.set(iv, 17);
+        packed.set(cipherBytes, 29);
+        return bytesToBase64Url(packed);
+      }
+
+      async function decryptHtml(payload, password) {
+        if (!window.crypto || !window.crypto.subtle) {
+          throw new Error('Decryption requires a secure context (HTTPS or localhost).');
+        }
+        var packed = base64UrlToBytes(payload);
+        if (packed.length < 46 || packed[0] !== 1) {
+          throw new Error('Invalid encrypted payload format.');
+        }
+        var salt = packed.slice(1, 17);
+        var iv = packed.slice(17, 29);
+        var cipher = packed.slice(29);
+        var key = await deriveAesKey(password, salt, ['decrypt']);
+        var plainBuffer = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: iv },
+          key,
+          cipher
+        );
+        var compressed = new Uint8Array(plainBuffer);
+        var html = LZString.decompressFromUint8Array(compressed);
+        if (typeof html !== 'string' || html.length === 0) {
+          throw new Error('Decompressed site data is empty.');
+        }
+        return html;
+      }
+
+      function stripHashToEditor() {
+        var base = window.location.href.split('#')[0];
+        window.location.href = base;
+      }
+
+      function handleImmediateHash() {
+        var h = window.location.hash || '';
+        if (h.indexOf('#v=') === 0 && h.length > 3) {
+          if (typeof LZString === 'undefined') {
+            showErrorScreen('Compression library could not be loaded. Check your internet connection and reload.');
+            return true;
+          }
+          try {
+            var encoded = h.slice(3);
+            var html = LZString.decompressFromEncodedURIComponent(encoded);
+            if (!html) {
+              showErrorScreen('This link could not be decompressed. Please make sure the entire URL was copied.');
+              return true;
+            }
+            mountFullScreenSite(html);
+          } catch (err) {
+            showErrorScreen('Failed to decode this deployed link.');
+          }
+          return true;
+        }
+
+        if (h.indexOf('#p=') === 0 && h.length > 3) {
+          document.title = 'Protected Page';
+          document.documentElement.classList.remove('hp-mode-view', 'hp-mode-error');
+          document.documentElement.classList.add('hp-mode-locked');
+          var lockScreen = document.getElementById('lock-screen');
+          if (lockScreen) lockScreen.classList.remove('fade-out');
+          var pwField = document.getElementById('unlock-password');
+          var errBox = document.getElementById('unlock-error');
+          if (errBox) errBox.textContent = '';
+          if (pwField) {
+            pwField.value = '';
+            setTimeout(function () { pwField.focus(); }, 60);
+          }
+          return true;
+        }
+
+        // Default Studio mode
+        document.documentElement.classList.remove('hp-mode-view', 'hp-mode-locked', 'hp-mode-error');
+        var viewerRoot = document.getElementById('viewer-root');
+        if (viewerRoot) viewerRoot.innerHTML = '';
+        var fav = document.getElementById('hp-favicon');
+        if (fav && origFaviconHref) fav.href = origFaviconHref;
+        document.title = 'HashPage — Zero-Database HTML & ZIP Hosting';
+        return false;
+      }
+
+      // Wire unlock & error controls immediately
+      var openStudioLock = document.getElementById('lock-open-studio');
+      if (openStudioLock) {
+        openStudioLock.addEventListener('click', function (e) {
+          e.preventDefault();
+          stripHashToEditor();
+        });
+      }
+      var openStudioErr = document.getElementById('error-open-studio');
+      if (openStudioErr) {
+        openStudioErr.addEventListener('click', stripHashToEditor);
+      }
+
+      var unlockEye = document.getElementById('unlock-eye');
+      var unlockInput = document.getElementById('unlock-password');
+      if (unlockEye && unlockInput) {
+        unlockEye.addEventListener('click', function () {
+          var isPw = unlockInput.type === 'password';
+          unlockInput.type = isPw ? 'text' : 'password';
+          unlockEye.setAttribute('aria-label', isPw ? 'Hide password' : 'Show password');
+        });
+      }
+
+      var unlockForm = document.getElementById('unlock-form');
+      if (unlockForm) {
+        unlockForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var h = window.location.hash || '';
+          if (h.indexOf('#p=') !== 0) return;
+          var payload = h.slice(3);
+          var password = unlockInput.value;
+          var errEl = document.getElementById('unlock-error');
+          var btn = document.getElementById('unlock-submit');
+          var card = document.getElementById('lock-card');
+          var lockScreen = document.getElementById('lock-screen');
+          if (!password) return;
+          errEl.textContent = '';
+          btn.disabled = true;
+          btn.textContent = 'Decrypting...';
+          try {
+            if (typeof LZString === 'undefined') {
+              throw new Error('Compression library missing. Reload with internet access.');
+            }
+            var html = await decryptHtml(payload, password);
+            if (lockScreen) lockScreen.classList.add('fade-out');
+            setTimeout(function () {
+              mountFullScreenSite(html);
+            }, 220);
+          } catch (err) {
+            var isCryptoMismatch = err && (err.name === 'OperationError' || !err.message || /operation/i.test(err.message));
+            errEl.textContent = isCryptoMismatch
+              ? 'Incorrect password. Please try again.'
+              : err.message;
+            if (card) {
+              card.classList.remove('shake');
+              void card.offsetWidth;
+              card.classList.add('shake');
+            }
+            unlockInput.select();
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Unlock Site';
+          }
+        });
+      }
+
+      // Expose helpers for Studio app
+      window.__hpCrypto = {
+        encryptHtml: encryptHtml,
+        decryptHtml: decryptHtml,
+        bytesToBase64Url: bytesToBase64Url
+      };
+      window.__hpHandleHash = handleImmediateHash;
+
+      // Run synchronously right now for zero-flash rendering
+      handleImmediateHash();
+    })();
+  </script>
+
+  <!-- =========================================================
+       EDITOR & UPLOAD STUDIO WORKSPACE
+       ========================================================= -->
+  <div id="studio-app">
+    <!-- Top Header Bar -->
+    <header class="studio-header">
+      <a href="#studio" class="brand" id="brand-link" aria-label="HashPage Home">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#171C26" stroke="rgba(255,255,255,0.12)" />
+          <path d="M12.5 8.5L9.5 23.5M22.5 8.5L19.5 23.5M7.5 13H24.5M6.5 19H23.5" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round" />
+        </svg>
+        <span>HashPage</span>
+      </a>
+
+      <div class="header-actions">
+        <div class="select-wrap hide-mobile">
+          <label for="template-select" class="sr-only">Starter template</label>
+          <select id="template-select" class="select-control" title="Load a starter template">
+            <option value="">Templates</option>
+            <option value="portfolio">Portfolio Card</option>
+            <option value="landing">Business Landing Page</option>
+            <option value="blank">Blank HTML</option>
+          </select>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </div>
+
+        <button type="button" class="btn hide-mobile" id="open-upload-btn" title="Upload HTML or ZIP project">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Upload</span>
+        </button>
+
+        <button type="button" class="btn btn-primary btn-mobile-deploy" id="deploy-btn" title="Compress and copy live link (Ctrl/Cmd + Enter)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+          <span class="hide-mobile">Deploy &amp; Copy Link</span>
+          <span class="show-mobile">Deploy</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Tab Switcher -->
+    <nav class="mobile-tabs" aria-label="Workspace view">
+      <button type="button" class="mobile-tab active" data-tab="code" id="tab-code">Code</button>
+      <button type="button" class="mobile-tab" data-tab="preview" id="tab-preview">Preview</button>
+      <button type="button" class="mobile-tab" data-tab="upload" id="tab-upload">Upload</button>
+    </nav>
+
+    <!-- Workspace Toolbar -->
+    <div class="studio-toolbar">
+      <div class="toolbar-metrics" aria-live="polite">
+        <span id="stat-link-size" class="size-metric">Link Size: 0.0 KB</span>
+        <span aria-hidden="true" class="sep">·</span>
+        <span id="stat-speed" class="tier-fast">Fast Load</span>
+        <span aria-hidden="true" class="sep hide-mobile">·</span>
+        <span id="stat-raw" class="hide-mobile">Raw 0.0 KB</span>
+        <span aria-hidden="true" class="sep hide-mobile">·</span>
+        <span id="stat-lines" class="hide-mobile">0 lines</span>
+      </div>
+
+      <div class="toolbar-controls">
+        <button type="button" class="toggle-btn" id="protect-toggle" aria-pressed="false" title="Protect link with password">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span class="hide-mobile">Protect with Password</span>
+          <span class="show-mobile">Password</span>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </button>
+
+        <button type="button" class="btn btn-ghost hide-mobile" id="wrap-toggle" title="Toggle word wrap">Wrap</button>
+        <button type="button" class="btn btn-ghost" id="qr-btn" title="Generate downloadable QR code">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+            <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h7"></path>
+          </svg>
+          <span class="hide-mobile">QR Code</span>
+        </button>
+
+        <a href="#preview" class="btn btn-ghost" id="open-live-btn" target="_blank" rel="noopener noreferrer" title="Open deployed site in a new tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <line x1="10" y1="14" x2="21" y2="3"></line>
+          </svg>
+          <span class="hide-mobile">Open Live</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Collapsible Password Input Bar -->
+    <div class="password-bar" id="password-bar">
+      <div class="pw-bar-left">
+        <label for="deploy-password" class="pw-bar-label">Link Password</label>
+        <div class="pw-input-wrap">
+          <input id="deploy-password" class="pw-input" type="password" placeholder="Set password to encrypt link" autocomplete="new-password" />
+          <button type="button" class="pw-eye-mini" id="deploy-pw-eye" aria-label="Show password">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <span class="pw-bar-note" id="pw-hint">Encrypted locally with AES-256-GCM before sharing</span>
+    </div>
+
+    <!-- Non-intrusive Large Media Notice Banner (shown after ZIP upload with >= 50KB assets) -->
+    <div class="inline-notice" id="media-notice" role="status">
+      <span class="inline-notice-text" id="media-notice-text"></span>
+      <button type="button" class="btn btn-ghost" id="media-notice-dismiss" style="height:24px;padding:0 8px;color:#FDE68A;">Dismiss</button>
+    </div>
+
+    <!-- Main Split Pane Workspace -->
+    <main class="workspace" id="workspace" data-mobile-tab="code">
+      <!-- Editor Pane -->
+      <section class="pane editor-pane" id="editor-pane" aria-label="HTML Code Editor">
+        <div class="pane-header">
+          <div class="pane-title">
+            <span id="current-filename">index.html</span>
+            <span class="pane-sub" id="autosave-label">Saved locally</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button type="button" class="btn btn-ghost" id="download-html-btn" title="Download single HTML file" style="height:26px;padding:0 8px;font-size:11.5px;">Download</button>
+            <button type="button" class="btn btn-ghost btn-danger-ghost" id="clear-btn" title="Clear editor" style="height:26px;padding:0 8px;font-size:11.5px;">Clear</button>
+          </div>
+        </div>
+
+        <div class="editor-surface" id="editor-surface">
+          <div class="line-gutter" id="line-gutter" aria-hidden="true">1</div>
+          <div class="editor-stack">
+            <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="code-input"
+              class="code-input"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              aria-label="HTML Source Code"
+              placeholder="Write or paste your HTML here, or drop an .html / .zip file..."
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- Resizable Splitter -->
+      <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize editor and preview panes" title="Drag to resize · Double-click to reset"></div>
+
+      <!-- Live Preview Pane -->
+      <section class="pane preview-pane" id="preview-pane" aria-label="Live Preview">
+        <div class="pane-header">
+          <div class="pane-title">
+            <span>Preview</span>
+            <span class="pane-sub" id="preview-doc-title">Untitled Page</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div class="preview-devices" role="group" aria-label="Preview viewport width">
+              <button type="button" class="icon-btn active" data-viewport="100%" title="Desktop width" aria-label="Desktop preview">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+              </button>
+              <button type="button" class="icon-btn" data-viewport="768px" title="Tablet width (768px)" aria-label="Tablet preview">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+              </button>
+              <button type="button" class="icon-btn" data-viewport="390px" title="Mobile width (390px)" aria-label="Mobile preview">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+              </button>
+            </div>
+            <button type="button" class="icon-btn" id="refresh-preview-btn" title="Refresh preview" aria-label="Refresh preview">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="preview-stage" id="preview-stage">
+          <div class="preview-frame-shell" id="preview-frame-shell">
+            <iframe
+              id="preview-iframe"
+              sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
+              title="Live Site Preview"
+            ></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mobile Upload Tab -->
+      <section class="upload-tab-pane" id="upload-tab-pane" aria-label="Upload HTML or ZIP">
+        <div class="mobile-template-row">
+          <label for="mobile-template-select" style="font-size:12.5px;color:var(--text-secondary);white-space:nowrap;">Starter Template</label>
+          <div class="select-wrap" style="flex:1;">
+            <select id="mobile-template-select" class="select-control" style="width:100%;">
+              <option value="">Choose template...</option>
+              <option value="portfolio">Portfolio Card</option>
+              <option value="landing">Business Landing Page</option>
+              <option value="blank">Blank HTML</option>
+            </select>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </div>
+        </div>
+        <div id="mobile-upload-mount"></div>
+      </section>
+    </main>
+
+    <!-- Hidden File Input -->
+    <input type="file" id="file-input" class="sr-only" accept=".html,.htm,.zip,text/html,application/zip" />
+
+    <!-- Full-Window Drag Overlay -->
+    <div class="window-drop-overlay" id="window-drop-overlay" aria-hidden="true">
+      <div class="window-drop-box">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
+        <h2>Drop to Load &amp; Auto-Bundle</h2>
+        <p>Accepts single .html / .htm files or multi-file .zip projects</p>
+      </div>
+    </div>
+
+    <!-- Upload Modal (Desktop) -->
+    <div class="modal-backdrop" id="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="upload-modal-title">Upload HTML or ZIP Project</h2>
+          <button type="button" class="icon-btn" data-close-modal="upload-modal" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div class="modal-body" id="desktop-upload-mount"></div>
+      </div>
+    </div>
+
+    <!-- QR & Share Modal -->
+    <div class="modal-backdrop" id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="qr-modal-title">Share Deployed Link</h2>
+          <button type="button" class="icon-btn" data-close-modal="qr-modal" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="qr-meta" id="qr-meta">Public link · 0.0 KB</p>
+          <div class="url-copy-row">
+            <input type="text" id="qr-url-input" class="url-input" readonly aria-label="Shareable URL" />
+            <button type="button" class="btn btn-primary" id="qr-copy-url-btn">Copy</button>
+          </div>
+          <div class="qr-stage" id="qr-stage"></div>
+          <div class="modal-actions-grid">
+            <button type="button" class="btn" id="qr-download-png-btn">Download QR (PNG)</button>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="btn" id="qr-open-live-link">Open Live Site</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clear Confirmation Modal (replaces native confirm()) -->
+    <div class="modal-backdrop" id="clear-modal" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title">
+      <div class="modal-card" style="max-width:380px;">
+        <div class="modal-header">
+          <h2 class="modal-title" id="clear-modal-title">Clear Editor?</h2>
+          <button type="button" class="icon-btn" data-close-modal="clear-modal" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--text-secondary);">
+            This will replace your current code with a blank HTML document and update your local autosave.
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" data-close-modal="clear-modal">Cancel</button>
+          <button type="button" class="btn btn-primary" id="confirm-clear-btn" style="background:var(--danger);border-color:var(--danger);">Clear Editor</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reusable Upload Dropzone Component Template -->
+    <template id="upload-panel-template">
+      <div>
+        <div class="dropzone" data-role="dropzone" tabindex="0" role="button" aria-label="Choose HTML or ZIP file">
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <h3 class="dropzone-title">Drop your .html or .zip file here</h3>
+          <p class="dropzone-desc">
+            ZIP archives are unzipped inside your browser. Local CSS, JS, and small images under 50 KB are automatically inlined into one fast page.
+          </p>
+          <span class="btn btn-primary" style="pointer-events:none;">Choose File</span>
+        </div>
+        <div data-role="bundle-report-slot"></div>
+      </div>
+    </template>
+
+    <!-- Toast Region -->
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <!-- =========================================================
+       STUDIO APPLICATION LOGIC
+       ========================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      // Skip initializing the Studio editor when viewing a deployed/locked page
+      var rootCls = document.documentElement.classList;
+      if (rootCls.contains('hp-mode-view') || rootCls.contains('hp-mode-locked') || rootCls.contains('hp-mode-error')) {
+        window.addEventListener('hashchange', function () {
+          var isStillView = window.__hpHandleHash();
+          if (!isStillView && !window.__hpStudioReady) {
+            initStudio();
+          }
+        });
+        return;
+      }
+
+      /* ---------------------------------------------------------
+         Starter Templates
+         --------------------------------------------------------- */
+      var TEMPLATES = {
+        blank: [
+          '<!doctype html>',
+          '<html lang="en">',
+          '<head>',
+          '  <meta charset="UTF-8" />',
+          '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+          '  <title>My Static Page</title>',
+          '  <style>',
+          '    body {',
+          '      margin: 0;',
+          '      min-height: 100vh;',
+          '      display: grid;',
+          '      place-items: center;',
+          '      font-family: system-ui, -apple-system, sans-serif;',
+          '      background: #0f172a;',
+          '      color: #f1f5f9;',
+          '    }',
+          '    main {',
+          '      text-align: center;',
+          '      padding: 2rem;',
+          '    }',
+          '    h1 { margin: 0 0 0.5rem; font-size: 2rem; }',
+          '    p { margin: 0; color: #94a3b8; }',
+          '  </style>',
+          '</head>',
+          '<body>',
+          '  <main>',
+          '    <h1>Hello from HashPage</h1>',
+          '    <p>Edit this code, then click Deploy &amp; Copy Link.</p>',
+          '  </main>',
+          '</body>',
+          '</html>'
+        ].join('\n'),
+
+        portfolio: [
+          '<!doctype html>',
+          '<html lang="en">',
+          '<head>',
+          '  <meta charset="UTF-8" />',
+          '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+          '  <title>Maya Lin — Product Designer</title>',
+          '  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 32 32\'%3E%3Crect width=\'32\' height=\'32\' rx=\'8\' fill=\'%23111827\'/%3E%3Ctext x=\'50%25\' y=\'55%25\' text-anchor=\'middle\' dominant-baseline=\'middle\' fill=\'%23F9FAFB\' font-family=\'sans-serif\' font-size=\'16\' font-weight=\'700\'%3EM%3C/text%3E%3C/svg%3E" />',
+          '  <style>',
+          '    :root {',
+          '      --bg: #f6f6f3;',
+          '      --card: #ffffff;',
+          '      --ink: #14171f;',
+          '      --muted: #5c6370;',
+          '      --line: #e4e4de;',
+          '      --accent: #1d4ed8;',
+          '    }',
+          '    * { box-sizing: border-box; }',
+          '    body {',
+          '      margin: 0;',
+          '      min-height: 100vh;',
+          '      display: grid;',
+          '      place-items: center;',
+          '      padding: 24px;',
+          '      background: var(--bg);',
+          '      color: var(--ink);',
+          '      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;',
+          '      -webkit-font-smoothing: antialiased;',
+          '    }',
+          '    .card {',
+          '      width: 100%;',
+          '      max-width: 560px;',
+          '      background: var(--card);',
+          '      border: 1px solid var(--line);',
+          '      border-radius: 18px;',
+          '      padding: 36px;',
+          '      box-shadow: 0 18px 48px rgba(20, 23, 31, 0.06);',
+          '    }',
+          '    .top {',
+          '      display: flex;',
+          '      align-items: center;',
+          '      gap: 16px;',
+          '      margin-bottom: 24px;',
+          '    }',
+          '    .avatar {',
+          '      width: 60px;',
+          '      height: 60px;',
+          '      border-radius: 16px;',
+          '      background: linear-gradient(135deg, #1d4ed8, #0f172a);',
+          '      color: #fff;',
+          '      display: grid;',
+          '      place-items: center;',
+          '      font-weight: 700;',
+          '      font-size: 20px;',
+          '      flex-shrink: 0;',
+          '    }',
+          '    h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }',
+          '    .role { margin: 4px 0 0; font-size: 14px; color: var(--muted); }',
+          '    .bio { margin: 0 0 24px; font-size: 15px; line-height: 1.65; color: #343b46; }',
+          '    .work {',
+          '      border-top: 1px solid var(--line);',
+          '      padding-top: 20px;',
+          '      margin-bottom: 26px;',
+          '      display: grid;',
+          '      gap: 12px;',
+          '    }',
+          '    .item {',
+          '      display: flex;',
+          '      justify-content: space-between;',
+          '      align-items: baseline;',
+          '      font-size: 14px;',
+          '    }',
+          '    .item strong { font-weight: 600; }',
+          '    .item span { color: var(--muted); font-size: 13px; }',
+          '    .actions { display: flex; flex-wrap: wrap; gap: 10px; }',
+          '    .btn {',
+          '      height: 42px;',
+          '      padding: 0 18px;',
+          '      border-radius: 10px;',
+          '      border: 1px solid var(--line);',
+          '      background: #fff;',
+          '      color: var(--ink);',
+          '      font-size: 14px;',
+          '      font-weight: 600;',
+          '      cursor: pointer;',
+          '      text-decoration: none;',
+          '      display: inline-flex;',
+          '      align-items: center;',
+          '      transition: transform 120ms ease, background 150ms ease;',
+          '    }',
+          '    .btn:hover { background: #f3f3ef; }',
+          '    .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }',
+          '    .btn.primary:hover { background: #262c3a; }',
+          '    .note { margin: 14px 0 0; font-size: 13px; color: var(--accent); min-height: 18px; }',
+          '  </style>',
+          '</head>',
+          '<body>',
+          '  <article class="card">',
+          '    <div class="top">',
+          '      <div class="avatar" aria-hidden="true">ML</div>',
+          '      <div>',
+          '        <h1>Maya Lin</h1>',
+          '        <p class="role">Product Designer · San Francisco</p>',
+          '      </div>',
+          '    </div>',
+          '    <p class="bio">',
+          '      I craft calm, high-speed interfaces for developer tools and consumer products.',
+          '      Previously led design systems at Northwind Labs and shipped mobile experiences',
+          '      used by millions of people every day.',
+          '    </p>',
+          '    <div class="work">',
+          '      <div class="item"><strong>Relay Docs</strong><span>Design System · 2026</span></div>',
+          '      <div class="item"><strong>Fieldnotes iOS</strong><span>Product &amp; Motion · 2025</span></div>',
+          '      <div class="item"><strong>Kestrel Studio</strong><span>Web App · 2024</span></div>',
+          '    </div>',
+          '    <div class="actions">',
+          '      <button class="btn primary" id="copy-btn">Copy Email</button>',
+          '      <a class="btn" href="https://example.com" target="_blank" rel="noopener">View Case Studies</a>',
+          '    </div>',
+          '    <p class="note" id="note" aria-live="polite"></p>',
+          '  </article>',
+          '  <script>',
+          '    document.getElementById("copy-btn").addEventListener("click", function () {',
+          '      var email = "maya@example.com";',
+          '      if (navigator.clipboard && navigator.clipboard.writeText) {',
+          '        navigator.clipboard.writeText(email).catch(function(){});',
+          '      }',
+          '      document.getElementById("note").textContent = "Copied " + email + " to clipboard.";',
+          '    });',
+          '  <\/script>',
+          '</body>',
+          '</html>'
+        ].join('\n'),
+
+        landing: [
+          '<!doctype html>',
+          '<html lang="en">',
+          '<head>',
+          '  <meta charset="UTF-8" />',
+          '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+          '  <title>Ledgerflow — Modern Cash Flow</title>',
+          '  <style>',
+          '    :root {',
+          '      --bg: #0b0e14;',
+          '      --surface: #131720;',
+          '      --line: rgba(255,255,255,0.09);',
+          '      --text: #f3f5f8;',
+          '      --muted: #9aa4b2;',
+          '      --accent: #3b82f6;',
+          '    }',
+          '    * { box-sizing: border-box; }',
+          '    body {',
+          '      margin: 0;',
+          '      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;',
+          '      background: var(--bg);',
+          '      color: var(--text);',
+          '      line-height: 1.6;',
+          '      -webkit-font-smoothing: antialiased;',
+          '    }',
+          '    .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }',
+          '    header {',
+          '      display: flex;',
+          '      align-items: center;',
+          '      justify-content: space-between;',
+          '      padding: 22px 0;',
+          '      border-bottom: 1px solid var(--line);',
+          '    }',
+          '    .logo { font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }',
+          '    nav { display: flex; gap: 24px; font-size: 14px; color: var(--muted); }',
+          '    nav a { color: inherit; text-decoration: none; }',
+          '    nav a:hover { color: var(--text); }',
+          '    .hero { padding: 76px 0 64px; text-align: center; }',
+          '    h1 {',
+          '      margin: 0 auto 16px;',
+          '      max-width: 680px;',
+          '      font-size: clamp(32px, 5vw, 52px);',
+          '      line-height: 1.1;',
+          '      letter-spacing: -0.03em;',
+          '    }',
+          '    .lead { margin: 0 auto 30px; max-width: 540px; color: var(--muted); font-size: 17px; }',
+          '    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }',
+          '    .btn {',
+          '      height: 44px; padding: 0 20px; border-radius: 10px;',
+          '      border: 1px solid var(--line); background: var(--surface);',
+          '      color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer;',
+          '    }',
+          '    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }',
+          '    .grid {',
+          '      display: grid;',
+          '      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));',
+          '      gap: 16px;',
+          '      padding-bottom: 64px;',
+          '    }',
+          '    .feature {',
+          '      background: var(--surface);',
+          '      border: 1px solid var(--line);',
+          '      border-radius: 14px;',
+          '      padding: 24px;',
+          '    }',
+          '    .feature h3 { margin: 0 0 8px; font-size: 16px; }',
+          '    .feature p { margin: 0; font-size: 14px; color: var(--muted); }',
+          '    .form-box {',
+          '      background: var(--surface);',
+          '      border: 1px solid var(--line);',
+          '      border-radius: 16px;',
+          '      padding: 32px;',
+          '      text-align: center;',
+          '      margin-bottom: 64px;',
+          '    }',
+          '    .email-row { display: flex; gap: 10px; max-width: 420px; margin: 18px auto 0; flex-wrap: wrap; }',
+          '    input {',
+          '      flex: 1; min-width: 200px; height: 42px; padding: 0 12px;',
+          '      border-radius: 8px; border: 1px solid var(--line);',
+          '      background: var(--bg); color: var(--text); font-size: 14px;',
+          '    }',
+          '    footer { border-top: 1px solid var(--line); padding: 24px 0; text-align: center; font-size: 13px; color: var(--muted); }',
+          '    @media (max-width: 600px) { nav { display: none; } }',
+          '  </style>',
+          '</head>',
+          '<body>',
+          '  <div class="wrap">',
+          '    <header>',
+          '      <div class="logo">Ledgerflow</div>',
+          '      <nav><a href="#features">Features</a><a href="#early-access">Early Access</a></nav>',
+          '      <a class="btn" href="#early-access" style="height:36px;display:inline-flex;align-items:center;text-decoration:none;">Get Started</a>',
+          '    </header>',
+          '    <section class="hero">',
+          '      <h1>Clarity over every dollar your business moves.</h1>',
+          '      <p class="lead">Automated cash flow forecasting, instant invoice tracking, and clean monthly reports built for lean teams.</p>',
+          '      <div class="cta-row">',
+          '        <a class="btn primary" href="#early-access" style="display:inline-flex;align-items:center;text-decoration:none;">Request Early Access</a>',
+          '        <a class="btn" href="#features" style="display:inline-flex;align-items:center;text-decoration:none;">See How It Works</a>',
+          '      </div>',
+          '    </section>',
+          '    <section class="grid" id="features">',
+          '      <div class="feature"><h3>Live Runway View</h3><p>See up-to-date cash runway across every bank account without wrestling with spreadsheets.</p></div>',
+          '      <div class="feature"><h3>Smart Reminders</h3><p>Follow up on overdue invoices automatically with polite, customizable email schedules.</p></div>',
+          '      <div class="feature"><h3>Board-Ready Exports</h3><p>Generate clean financial summaries in one click for founders, investors, and advisors.</p></div>',
+          '    </section>',
+          '    <section class="form-box" id="early-access">',
+          '      <h2 style="margin:0 0 8px;">Join the private beta</h2>',
+          '      <p style="margin:0;color:var(--muted);font-size:14px;">No credit card required. Onboarding invites go out weekly.</p>',
+          '      <form class="email-row" id="waitlist">',
+          '        <input type="email" placeholder="you@company.com" required />',
+          '        <button class="btn primary" type="submit">Join Waitlist</button>',
+          '      </form>',
+          '      <p id="waitlist-msg" style="margin:12px 0 0;font-size:13px;color:#60a5fa;"></p>',
+          '    </section>',
+          '    <footer>© 2026 Ledgerflow Inc. All rights reserved.</footer>',
+          '  </div>',
+          '  <script>',
+          '    document.getElementById("waitlist").addEventListener("submit", function (e) {',
+          '      e.preventDefault();',
+          '      document.getElementById("waitlist-msg").textContent = "You are on the waitlist. We will reach out soon.";',
+          '      e.target.reset();',
+          '    });',
+          '  <\/script>',
+          '</body>',
+          '</html>'
+        ].join('\n')
+      };
+
+      /* ---------------------------------------------------------
+         Storage Keys & Constants
+         --------------------------------------------------------- */
+      var STORAGE_CODE_KEY = 'hp_code_v1';
+      var STORAGE_NAME_KEY = 'hp_filename_v1';
+      var STORAGE_SPLIT_KEY = 'hp_split_v1';
+      var STORAGE_WRAP_KEY = 'hp_wrap_v1';
+      var MAX_HIGHLIGHT_CHARS = 25000;
+      var INLINE_IMAGE_LIMIT = 50 * 1024; // 50 KB
+      var QR_MAX_SAFE_CHARS = 2900;
+
+      /* ---------------------------------------------------------
+         Studio Initialization
+         --------------------------------------------------------- */
+      function initStudio() {
+        if (window.__hpStudioReady) return;
+        window.__hpStudioReady = true;
+
+        // DOM references
+        var el = {
+          codeInput: document.getElementById('code-input'),
+          codeHighlight: document.getElementById('code-highlight'),
+          lineGutter: document.getElementById('line-gutter'),
+          editorSurface: document.getElementById('editor-surface'),
+          currentFilename: document.getElementById('current-filename'),
+          autosaveLabel: document.getElementById('autosave-label'),
+          previewIframe: document.getElementById('preview-iframe'),
+          previewStage: document.getElementById('preview-stage'),
+          previewFrameShell: document.getElementById('preview-frame-shell'),
+          previewDocTitle: document.getElementById('preview-doc-title'),
+          refreshPreviewBtn: document.getElementById('refresh-preview-btn'),
+          statLinkSize: document.getElementById('stat-link-size'),
+          statSpeed: document.getElementById('stat-speed'),
+          statRaw: document.getElementById('stat-raw'),
+          statLines: document.getElementById('stat-lines'),
+          templateSelect: document.getElementById('template-select'),
+          mobileTemplateSelect: document.getElementById('mobile-template-select'),
+          openUploadBtn: document.getElementById('open-upload-btn'),
+          deployBtn: document.getElementById('deploy-btn'),
+          protectToggle: document.getElementById('protect-toggle'),
+          passwordBar: document.getElementById('password-bar'),
+          deployPassword: document.getElementById('deploy-password'),
+          deployPwEye: document.getElementById('deploy-pw-eye'),
+          pwHint: document.getElementById('pw-hint'),
+          wrapToggle: document.getElementById('wrap-toggle'),
+          qrBtn: document.getElementById('qr-btn'),
+          openLiveBtn: document.getElementById('open-live-btn'),
+          downloadHtmlBtn: document.getElementById('download-html-btn'),
+          clearBtn: document.getElementById('clear-btn'),
+          confirmClearBtn: document.getElementById('confirm-clear-btn'),
+          splitter: document.getElementById('splitter'),
+          editorPane: document.getElementById('editor-pane'),
+          workspace: document.getElementById('workspace'),
+          fileInput: document.getElementById('file-input'),
+          windowDropOverlay: document.getElementById('window-drop-overlay'),
+          uploadModal: document.getElementById('upload-modal'),
+          qrModal: document.getElementById('qr-modal'),
+          clearModal: document.getElementById('clear-modal'),
+          qrMeta: document.getElementById('qr-meta'),
+          qrUrlInput: document.getElementById('qr-url-input'),
+          qrCopyUrlBtn: document.getElementById('qr-copy-url-btn'),
+          qrStage: document.getElementById('qr-stage'),
+          qrDownloadPngBtn: document.getElementById('qr-download-png-btn'),
+          qrOpenLiveLink: document.getElementById('qr-open-live-link'),
+          mediaNotice: document.getElementById('media-notice'),
+          mediaNoticeText: document.getElementById('media-notice-text'),
+          mediaNoticeDismiss: document.getElementById('media-notice-dismiss'),
+          toastRegion: document.getElementById('toast-region'),
+          desktopUploadMount: document.getElementById('desktop-upload-mount'),
+          mobileUploadMount: document.getElementById('mobile-upload-mount'),
+          brandLink: document.getElementById('brand-link')
+        };
+
+        // Mount shared upload panel into both Desktop Modal and Mobile Tab
+        var uploadTpl = document.getElementById('upload-panel-template');
+        var uploadReportSlots = [];
+        function mountUploadPanel(container) {
+          var clone = uploadTpl.content.cloneNode(true);
+          var dz = clone.querySelector('[data-role="dropzone"]');
+          var slot = clone.querySelector('[data-role="bundle-report-slot"]');
+          uploadReportSlots.push(slot);
+          dz.addEventListener('click', function () {
+            el.fileInput.value = '';
+            el.fileInput.click();
+          });
+          dz.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              el.fileInput.value = '';
+              el.fileInput.click();
+            }
+          });
+          dz.addEventListener('dragover', function (e) {
+            e.preventDefault();
+            dz.classList.add('drag-over');
+          });
+          dz.addEventListener('dragleave', function () {
+            dz.classList.remove('drag-over');
+          });
+          dz.addEventListener('drop', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            dz.classList.remove('drag-over');
+            var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (file) handleUploadedFile(file);
+          });
+          container.appendChild(clone);
+        }
+        mountUploadPanel(el.desktopUploadMount);
+        mountUploadPanel(el.mobileUploadMount);
+
+        // State
+        var state = {
+          protect: false,
+          wordWrap: false,
+          latestUrl: '',
+          latestQrPossible: false,
+          autosaveWarned: false,
+          filename: 'index.html',
+          previewTimer: null,
+          saveTimer: null,
+          metricTimer: null
+        };
+
+        /* ---------------------------------------------------------
+           Helpers
+           --------------------------------------------------------- */
+        function formatBytes(bytes) {
+          if (bytes < 1024) return bytes + ' B';
+          var kb = bytes / 1024;
+          if (kb < 1024) return kb.toFixed(1) + ' KB';
+          return (kb / 1024).toFixed(2) + ' MB';
+        }
+
+        function baseUrl() {
+          return window.location.href.split('#')[0];
+        }
+
+        function toast(message, type) {
+          type = type || 'info';
+          var div = document.createElement('div');
+          div.className = 'toast ' + type;
+          var iconSvg = '';
+          if (type === 'success') {
+            iconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+          } else if (type === 'warning') {
+            iconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+          } else if (type === 'error') {
+            iconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
+          } else {
+            iconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
+          }
+          div.innerHTML = iconSvg + '<span></span>';
+          div.querySelector('span').textContent = message;
+          el.toastRegion.appendChild(div);
+          requestAnimationFrame(function () {
+            div.classList.add('show');
+          });
+          setTimeout(function () {
+            div.classList.remove('show');
+            setTimeout(function () {
+              if (div.parentNode) div.parentNode.removeChild(div);
+            }, 220);
+          }, 3200);
+        }
+
+        function copyTextFallback(text) {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = false;
+          try {
+            ok = document.execCommand('copy');
+          } catch (err) {
+            ok = false;
+          }
+          document.body.removeChild(ta);
+          return ok;
+        }
+
+        async function copyToClipboard(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(text);
+              return true;
+            } catch (err) {
+              return copyTextFallback(text);
+            }
+          }
+          return copyTextFallback(text);
+        }
+
+        function openModal(modal) {
+          if (!modal) return;
+          modal.classList.add('open');
+        }
+
+        function closeModal(modal) {
+          if (!modal) return;
+          modal.classList.remove('open');
+        }
+
+        /* ---------------------------------------------------------
+           Syntax Highlighter (lightweight & lag-free)
+           --------------------------------------------------------- */
+        function escapeHtml(str) {
+          return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }
+
+        function highlightTagAttrs(attrStr) {
+          return attrStr.replace(
+            /(\s+)([^\s=/>]+)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+))?/g,
+            function (_, sp, name, eq, val) {
+              if (eq !== undefined && val !== undefined) {
+                return sp + '<span class="tk-atr">' + name + '</span><span class="tk-pun">' + eq + '</span><span class="tk-str">' + val + '</span>';
+              }
+              return sp + '<span class="tk-atr">' + name + '</span>';
+            }
+          );
+        }
+
+        function highlightHtml(raw) {
+          var escaped = escapeHtml(raw);
+          // Tokenize comments, doctype, tags, entities in a single non-backtracking pass
+          return escaped.replace(
+            /(&lt;!--[\s\S]*?--&gt;|&lt;!DOCTYPE[\s\S]*?&gt;|&lt;\/?[a-zA-Z][\w:-]*[\s\S]*?\/?&gt;|&amp;[a-zA-Z0-9#]+;)/gi,
+            function (token) {
+              if (token.indexOf('&lt;!--') === 0) {
+                return '<span class="tk-com">' + token + '</span>';
+              }
+              if (/^&lt;!DOCTYPE/i.test(token)) {
+                return '<span class="tk-doc">' + token + '</span>';
+              }
+              if (token.charAt(0) === '&' && token.indexOf('&amp;') === 0) {
+                return '<span class="tk-ent">' + token + '</span>';
+              }
+              var m = token.match(/^(&lt;\/?)([a-zA-Z][\w:-]*)([\s\S]*?)(\/?&gt;)$/);
+              if (!m) return token;
+              var open = m[1];
+              var tagName = m[2];
+              var rest = m[3];
+              var close = m[4];
+              return (
+                '<span class="tk-pun">' + open + '</span>' +
+                '<span class="tk-tag">' + tagName + '</span>' +
+                (rest ? highlightTagAttrs(rest) : '') +
+                '<span class="tk-pun">' + close + '</span>'
+              );
+            }
+          );
+        }
+
+        function syncHighlightAndGutter() {
+          var code = el.codeInput.value;
+          var lineCount = code.split('\n').length;
+          // Build line numbers efficiently
+          var nums = new Array(lineCount);
+          for (var i = 0; i < lineCount; i++) nums[i] = i + 1;
+          el.lineGutter.textContent = nums.join('\n');
+
+          if (code.length > MAX_HIGHLIGHT_CHARS) {
+            el.editorSurface.classList.add('plain-mode');
+            el.codeHighlight.innerHTML = '';
+          } else {
+            el.editorSurface.classList.remove('plain-mode');
+            // Trailing newline keeps pre height identical to textarea
+            el.codeHighlight.innerHTML = highlightHtml(code) + (code.endsWith('\n') ? ' ' : '\n');
+          }
+          el.statLines.textContent = lineCount + (lineCount === 1 ? ' line' : ' lines');
+        }
+
+        function syncEditorScroll() {
+          el.codeHighlight.scrollTop = el.codeInput.scrollTop;
+          el.codeHighlight.scrollLeft = el.codeInput.scrollLeft;
+          el.lineGutter.scrollTop = el.codeInput.scrollTop;
+        }
+
+        /* ---------------------------------------------------------
+           Live Preview (Debounced 250ms)
+           --------------------------------------------------------- */
+        function extractTitle(html) {
+          var match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+          if (match && match[1]) {
+            var tmp = document.createElement('div');
+            tmp.innerHTML = match[1];
+            var t = (tmp.textContent || '').trim();
+            if (t) return t;
+          }
+          return 'Untitled Page';
+        }
+
+        function updatePreviewNow() {
+          var code = el.codeInput.value;
+          el.previewDocTitle.textContent = extractTitle(code);
+          el.previewIframe.srcdoc = code || '<!doctype html><html><body style="margin:0;height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;color:#64748b;background:#0f172a;">Empty HTML document</body></html>';
+        }
+
+        function schedulePreview() {
+          clearTimeout(state.previewTimer);
+          state.previewTimer = setTimeout(updatePreviewNow, 250);
+        }
+
+        /* ---------------------------------------------------------
+           Metrics & Link Size Calculator
+           --------------------------------------------------------- */
+        function updateMetricsNow() {
+          var code = el.codeInput.value || '';
+          var rawBytes = new TextEncoder().encode(code).length;
+          el.statRaw.textContent = 'Raw ' + formatBytes(rawBytes);
+
+          if (typeof LZString === 'undefined') {
+            el.statLinkSize.textContent = 'Link Size: --';
+            return;
+          }
+
+          var payloadChars = 0;
+          if (state.protect) {
+            // Instant exact byte projection for v1 (1 + 16 salt + 12 iv + compressed + 16 GCM tag) -> Base64URL
+            var compressedBytes = LZString.compressToUint8Array(code).length;
+            var packedBytes = 1 + 16 + 12 + compressedBytes + 16;
+            payloadChars = Math.ceil((packedBytes * 4) / 3) + 3; // "#p="
+          } else {
+            var encoded = LZString.compressToEncodedURIComponent(code);
+            payloadChars = encoded.length + 3; // "#v="
+          }
+
+          var totalBytes = baseUrl().length + payloadChars;
+          el.statLinkSize.textContent = 'Link Size: ' + formatBytes(totalBytes);
+
+          el.statSpeed.classList.remove('tier-fast', 'tier-moderate', 'tier-heavy');
+          if (totalBytes < 12 * 1024) {
+            el.statSpeed.textContent = 'Fast Load';
+            el.statSpeed.classList.add('tier-fast');
+          } else if (totalBytes < 36 * 1024) {
+            el.statSpeed.textContent = 'Moderate';
+            el.statSpeed.classList.add('tier-moderate');
+          } else {
+            el.statSpeed.textContent = 'Heavy Link';
+            el.statSpeed.classList.add('tier-heavy');
+          }
+        }
+
+        function scheduleMetrics() {
+          clearTimeout(state.metricTimer);
+          state.metricTimer = setTimeout(updateMetricsNow, 180);
+        }
+
+        /* ---------------------------------------------------------
+           LocalStorage Auto-Save
+           --------------------------------------------------------- */
+        function saveWorkNow() {
+          try {
+            localStorage.setItem(STORAGE_CODE_KEY, el.codeInput.value);
+            localStorage.setItem(STORAGE_NAME_KEY, state.filename);
+            el.autosaveLabel.textContent = 'Saved locally';
+          } catch (err) {
+            el.autosaveLabel.textContent = 'Too large to autosave';
+            if (!state.autosaveWarned) {
+              state.autosaveWarned = true;
+              toast('Project exceeds browser storage limit. Download HTML as backup.', 'warning');
+            }
+          }
+        }
+
+        function scheduleSave() {
+          el.autosaveLabel.textContent = 'Saving...';
+          clearTimeout(state.saveTimer);
+          state.saveTimer = setTimeout(saveWorkNow, 300);
+        }
+
+        function onCodeChange() {
+          syncHighlightAndGutter();
+          schedulePreview();
+          scheduleMetrics();
+          scheduleSave();
+        }
+
+        /* ---------------------------------------------------------
+           Smart Code Editor Shortcuts (Tab, Shift+Tab, Pairs, Save, Deploy)
+           --------------------------------------------------------- */
+        var PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
+
+        el.codeInput.addEventListener('keydown', function (e) {
+          var isMod = e.metaKey || e.ctrlKey;
+
+          // Ctrl/Cmd + S -> force save
+          if (isMod && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            saveWorkNow();
+            toast('Saved to local browser storage', 'success');
+            return;
+          }
+
+          // Ctrl/Cmd + Enter -> deploy & copy link
+          if (isMod && e.key === 'Enter') {
+            e.preventDefault();
+            deployAndCopy();
+            return;
+          }
+
+          // Tab / Shift+Tab indentation (2 spaces)
+          if (e.key === 'Tab') {
+            e.preventDefault();
+            var start = el.codeInput.selectionStart;
+            var end = el.codeInput.selectionEnd;
+            var val = el.codeInput.value;
+
+            if (start === end && !e.shiftKey) {
+              el.codeInput.value = val.slice(0, start) + '  ' + val.slice(end);
+              el.codeInput.selectionStart = el.codeInput.selectionEnd = start + 2;
+              onCodeChange();
+              return;
+            }
+
+            var lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            var lineEndIdx = val.indexOf('\n', end);
+            if (lineEndIdx === -1) lineEndIdx = val.length;
+            var block = val.slice(lineStart, lineEndIdx);
+            var lines = block.split('\n');
+            var deltaStart = 0;
+            var deltaTotal = 0;
+
+            var updated = lines.map(function (ln, idx) {
+              if (e.shiftKey) {
+                if (ln.startsWith('  ')) {
+                  if (idx === 0) deltaStart = -2;
+                  deltaTotal -= 2;
+                  return ln.slice(2);
+                } else if (ln.startsWith('\t') || ln.startsWith(' ')) {
+                  if (idx === 0) deltaStart = -1;
+                  deltaTotal -= 1;
+                  return ln.slice(1);
+                }
+                return ln;
+              } else {
+                if (idx === 0) deltaStart = 2;
+                deltaTotal += 2;
+                return '  ' + ln;
+              }
+            }).join('\n');
+
+            el.codeInput.value = val.slice(0, lineStart) + updated + val.slice(lineEndIdx);
+            el.codeInput.selectionStart = Math.max(lineStart, start + deltaStart);
+            el.codeInput.selectionEnd = Math.max(lineStart, end + deltaTotal);
+            onCodeChange();
+            return;
+          }
+
+          // Auto-closing pairs for short documents
+          if (PAIRS[e.key] && !isMod && !e.altKey) {
+            var s = el.codeInput.selectionStart;
+            var en = el.codeInput.selectionEnd;
+            if (s !== en) {
+              e.preventDefault();
+              var v = el.codeInput.value;
+              var selected = v.slice(s, en);
+              el.codeInput.value = v.slice(0, s) + e.key + selected + PAIRS[e.key] + v.slice(en);
+              el.codeInput.selectionStart = s + 1;
+              el.codeInput.selectionEnd = en + 1;
+              onCodeChange();
+            }
+          }
+        });
+
+        el.codeInput.addEventListener('input', onCodeChange);
+        el.codeInput.addEventListener('scroll', syncEditorScroll);
+
+        /* ---------------------------------------------------------
+           Resizable Split Pane (Pointer Capture + Double-Click Reset)
+           --------------------------------------------------------- */
+        function applySplitPercent(pct) {
+          var clamped = Math.min(78, Math.max(22, pct));
+          el.editorPane.style.width = clamped + '%';
+          return clamped;
+        }
+
+        (function initSplitter() {
+          var dragging = false;
+
+          el.splitter.addEventListener('pointerdown', function (e) {
+            if (window.innerWidth < 768) return;
+            dragging = true;
+            el.splitter.classList.add('dragging');
+            document.body.classList.add('dragging-split');
+            el.splitter.setPointerCapture(e.pointerId);
+          });
+
+          el.splitter.addEventListener('pointermove', function (e) {
+            if (!dragging) return;
+            var rect = el.workspace.getBoundingClientRect();
+            var pct = ((e.clientX - rect.left) / rect.width) * 100;
+            applySplitPercent(pct);
+          });
+
+          function stopDrag() {
+            if (!dragging) return;
+            dragging = false;
+            el.splitter.classList.remove('dragging');
+            document.body.classList.remove('dragging-split');
+            try {
+              var current = parseFloat(el.editorPane.style.width) || 50;
+              localStorage.setItem(STORAGE_SPLIT_KEY, String(current));
+            } catch (err) {}
+          }
+
+          el.splitter.addEventListener('pointerup', stopDrag);
+          el.splitter.addEventListener('pointercancel', stopDrag);
+          el.splitter.addEventListener('dblclick', function () {
+            applySplitPercent(50);
+            try { localStorage.setItem(STORAGE_SPLIT_KEY, '50'); } catch (err) {}
+          });
+        })();
+
+        /* ---------------------------------------------------------
+           Link Generation (Public #v= or Encrypted #p=)
+           --------------------------------------------------------- */
+        async function buildDeployUrl() {
+          var code = el.codeInput.value;
+          if (!code.trim()) {
+            throw new Error('Add some HTML code before deploying.');
+          }
+          if (typeof LZString === 'undefined') {
+            throw new Error('Compression library (LZ-String) is not loaded. Check your connection.');
+          }
+
+          var base = baseUrl();
+          if (state.protect) {
+            var pw = el.deployPassword.value;
+            if (!pw) {
+              el.passwordBar.classList.add('open');
+              el.deployPassword.focus();
+              throw new Error('Enter a password to protect this link.');
+            }
+            var encrypted = await window.__hpCrypto.encryptHtml(code, pw);
+            return {
+              url: base + '#p=' + encrypted,
+              protected: true,
+              encodedLen: encrypted.length + 3
+            };
+          } else {
+            var compressed = LZString.compressToEncodedURIComponent(code);
+            return {
+              url: base + '#v=' + compressed,
+              protected: false,
+              encodedLen: compressed.length + 3
+            };
+          }
+        }
+
+        async function deployAndCopy() {
+          var origHtml = el.deployBtn.innerHTML;
+          el.deployBtn.disabled = true;
+          try {
+            var result = await buildDeployUrl();
+            state.latestUrl = result.url;
+            var copied = await copyToClipboard(result.url);
+            var sizeStr = formatBytes(result.url.length);
+            if (copied) {
+              toast(
+                (result.protected ? 'Encrypted link copied (' : 'Live link copied (') + sizeStr + ')',
+                'success'
+              );
+            } else {
+              // Fallback: open share modal with selectable URL
+              openQrModalWithResult(result);
+              toast('Ready to copy — press Ctrl/Cmd+C', 'info');
+            }
+          } catch (err) {
+            toast(err.message || 'Could not generate link.', 'error');
+          } finally {
+            el.deployBtn.disabled = false;
+            el.deployBtn.innerHTML = origHtml;
+          }
+        }
+
+        /* ---------------------------------------------------------
+           QR Code Modal & Downloadable PNG
+           --------------------------------------------------------- */
+        function renderQrIntoStage(url) {
+          el.qrStage.innerHTML = '';
+          state.latestQrPossible = false;
+
+          if (url.length > QR_MAX_SAFE_CHARS) {
+            el.qrStage.innerHTML =
+              '<div class="qr-overflow-msg">' +
+              '<strong>Link exceeds QR code capacity</strong>' +
+              'This link is ' + formatBytes(url.length) + '. Standard QR codes hold up to ~2.9 KB of data. ' +
+              'Share the copied link directly, or swap embedded images for external URLs to shrink it.' +
+              '</div>';
+            el.qrDownloadPngBtn.disabled = true;
+            el.qrDownloadPngBtn.style.opacity = '0.5';
+            return;
+          }
+
+          if (typeof QRCode === 'undefined') {
+            el.qrStage.innerHTML =
+              '<div class="qr-overflow-msg">' +
+              '<strong>QR library unavailable</strong>' +
+              'Check your internet connection and reload, or copy the link above.' +
+              '</div>';
+            el.qrDownloadPngBtn.disabled = true;
+            el.qrDownloadPngBtn.style.opacity = '0.5';
+            return;
+          }
+
+          var box = document.createElement('div');
+          box.className = 'qr-white-box';
+          var target = document.createElement('div');
+          box.appendChild(target);
+          el.qrStage.appendChild(box);
+
+          var caption = document.createElement('p');
+          caption.className = 'qr-caption';
+          caption.textContent = 'Scan with any phone camera to open immediately';
+          el.qrStage.appendChild(caption);
+
+          var level = url.length < 1600 ? QRCode.CorrectLevel.M : QRCode.CorrectLevel.L;
+          try {
+            new QRCode(target, {
+              text: url,
+              width: 220,
+              height: 220,
+              colorDark: '#0B0D12',
+              colorLight: '#FFFFFF',
+              correctLevel: level
+            });
+            state.latestQrPossible = true;
+            el.qrDownloadPngBtn.disabled = false;
+            el.qrDownloadPngBtn.style.opacity = '1';
+          } catch (err) {
+            // Retry at lowest EC level if M overflowed
+            target.innerHTML = '';
+            try {
+              new QRCode(target, {
+                text: url,
+                width: 220,
+                height: 220,
+                colorDark: '#0B0D12',
+                colorLight: '#FFFFFF',
+                correctLevel: QRCode.CorrectLevel.L
+              });
+              state.latestQrPossible = true;
+              el.qrDownloadPngBtn.disabled = false;
+              el.qrDownloadPngBtn.style.opacity = '1';
+            } catch (err2) {
+              el.qrStage.innerHTML =
+                '<div class="qr-overflow-msg">' +
+                '<strong>Link exceeds QR code capacity</strong>' +
+                'Copy the URL above directly to share your site.' +
+                '</div>';
+              el.qrDownloadPngBtn.disabled = true;
+              el.qrDownloadPngBtn.style.opacity = '0.5';
+            }
+          }
+        }
+
+        function openQrModalWithResult(result) {
+          state.latestUrl = result.url;
+          el.qrUrlInput.value = result.url;
+          el.qrMeta.textContent =
+            (result.protected ? 'Password protected' : 'Public link') +
+            ' · ' + formatBytes(result.url.length);
+          el.qrOpenLiveLink.href = result.url;
+          renderQrIntoStage(result.url);
+          openModal(el.qrModal);
+        }
+
+        el.qrBtn.addEventListener('click', async function () {
+          try {
+            var result = await buildDeployUrl();
+            openQrModalWithResult(result);
+          } catch (err) {
+            toast(err.message || 'Could not generate QR code.', 'error');
+          }
+        });
+
+        el.qrCopyUrlBtn.addEventListener('click', async function () {
+          if (!state.latestUrl) return;
+          var ok = await copyToClipboard(state.latestUrl);
+          if (ok) {
+            el.qrCopyUrlBtn.textContent = 'Copied';
+            setTimeout(function () { el.qrCopyUrlBtn.textContent = 'Copy'; }, 1400);
+            toast('Link copied to clipboard', 'success');
+          }
+        });
+
+        el.qrDownloadPngBtn.addEventListener('click', function () {
+          if (!state.latestQrPossible) return;
+          var sourceCanvas = el.qrStage.querySelector('canvas');
+          var sourceImg = el.qrStage.querySelector('img');
+          var pad = 28;
+          var size = 320;
+          var exportCanvas = document.createElement('canvas');
+          exportCanvas.width = size + pad * 2;
+          exportCanvas.height = size + pad * 2;
+          var ctx = exportCanvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+
+          if (sourceCanvas) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(sourceCanvas, pad, pad, size, size);
+            triggerPngDownload(exportCanvas);
+          } else if (sourceImg && sourceImg.src) {
+            var im = new Image();
+            im.onload = function () {
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(im, pad, pad, size, size);
+              triggerPngDownload(exportCanvas);
+            };
+            im.src = sourceImg.src;
+          }
+        });
+
+        function triggerPngDownload(canvas) {
+          var a = document.createElement('a');
+          var slug = (state.filename || 'hashpage').replace(/\.[^.]+$/, '').replace(/[^a-z0-9-_]+/gi, '-');
+          a.download = slug + '-qr.png';
+          a.href = canvas.toDataURL('image/png');
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          toast('QR code downloaded', 'success');
+        }
+
+        // Open Live Site in New Tab
+        el.openLiveBtn.addEventListener('click', function (e) {
+          // Always generate fresh URL before opening
+          e.preventDefault();
+          buildDeployUrl().then(function (result) {
+            state.latestUrl = result.url;
+            var a = document.createElement('a');
+            a.href = result.url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          }).catch(function (err) {
+            toast(err.message || 'Could not open live site.', 'error');
+          });
+        });
+
+        // Download Self-Contained HTML
+        el.downloadHtmlBtn.addEventListener('click', function () {
+          var blob = new Blob([el.codeInput.value], { type: 'text/html;charset=utf-8' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          var name = state.filename && /\.html?$/i.test(state.filename) ? state.filename : 'index.html';
+          a.href = url;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          toast('Downloaded ' + name, 'success');
+        });
+
+        /* ---------------------------------------------------------
+           Password Protection Toggle
+           --------------------------------------------------------- */
+        function setProtectMode(enabled) {
+          state.protect = enabled;
+          el.protectToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+          el.passwordBar.classList.toggle('open', enabled);
+          if (enabled) {
+            setTimeout(function () { el.deployPassword.focus(); }, 60);
+          }
+          updateMetricsNow();
+        }
+
+        el.protectToggle.addEventListener('click', function () {
+          setProtectMode(!state.protect);
+        });
+
+        el.deployPwEye.addEventListener('click', function () {
+          var isPw = el.deployPassword.type === 'password';
+          el.deployPassword.type = isPw ? 'text' : 'password';
+          el.deployPwEye.setAttribute('aria-label', isPw ? 'Hide password' : 'Show password');
+        });
+
+        el.deployPassword.addEventListener('input', function () {
+          var len = el.deployPassword.value.length;
+          if (len === 0) {
+            el.pwHint.textContent = 'Encrypted locally with AES-256-GCM before sharing';
+          } else if (len < 6) {
+            el.pwHint.textContent = 'Short password · consider 6+ characters';
+          } else {
+            el.pwHint.textContent = 'Ready · encrypted locally with AES-256-GCM';
+          }
+        });
+
+        /* ---------------------------------------------------------
+           ZIP Auto-Bundler & File Upload
+           --------------------------------------------------------- */
+        var MIME_MAP = {
+          png: 'image/png',
+          jpg: 'image/jpeg',
+          jpeg: 'image/jpeg',
+          gif: 'image/gif',
+          webp: 'image/webp',
+          svg: 'image/svg+xml',
+          ico: 'image/x-icon',
+          avif: 'image/avif',
+          bmp: 'image/bmp',
+          woff: 'font/woff',
+          woff2: 'font/woff2'
+        };
+
+        var MEDIA_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|mp4|webm|mov|mp3|wav|ogg|m4a|pdf|woff2?|ttf|otf)$/i;
+
+        function normalizeZipPath(path) {
+          return String(path || '').replace(/\\/g, '/').replace(/^(\.\/|\/)+/, '');
+        }
+
+        function dirname(path) {
+          var idx = path.lastIndexOf('/');
+          return idx === -1 ? '' : path.slice(0, idx);
+        }
+
+        function isExternalRef(ref) {
+          if (!ref) return true;
+          var r = ref.trim();
+          return (
+            !r ||
+            r.charAt(0) === '#' ||
+            /^(https?:|data:|blob:|mailto:|tel:|javascript:|\/\/)/i.test(r)
+          );
+        }
+
+        function resolveRelative(baseDir, ref) {
+          var clean = ref.split('#')[0].split('?')[0].trim();
+          try { clean = decodeURIComponent(clean); } catch (e) {}
+          if (clean.charAt(0) === '/') {
+            return normalizeZipPath(clean);
+          }
+          var parts = (baseDir ? baseDir.split('/') : []).concat(clean.split('/'));
+          var out = [];
+          for (var i = 0; i < parts.length; i++) {
+            var seg = parts[i];
+            if (!seg || seg === '.') continue;
+            if (seg === '..') out.pop();
+            else out.push(seg);
+          }
+          return out.join('/');
+        }
+
+        function findZipEntry(zipMap, baseDir, rootPrefix, ref) {
+          var resolved = resolveRelative(baseDir, ref);
+          if (zipMap[resolved]) return zipMap[resolved];
+          // Case-insensitive lookup fallback
+          var lower = resolved.toLowerCase();
+          if (zipMap[lower]) return zipMap[lower];
+          // Try relative to root HTML folder (for "/assets/..." paths inside nested ZIP folders)
+          if (rootPrefix && ref.trim().charAt(0) === '/') {
+            var nested = normalizeZipPath(rootPrefix + '/' + resolved);
+            if (zipMap[nested]) return zipMap[nested];
+            if (zipMap[nested.toLowerCase()]) return zipMap[nested.toLowerCase()];
+          }
+          return null;
+        }
+
+        function getMimeType(path) {
+          var ext = (path.split('.').pop() || '').toLowerCase();
+          return MIME_MAP[ext] || 'application/octet-stream';
+        }
+
+        function renderBundleReport(report) {
+          var html = '';
+          if (report) {
+            html += '<div class="bundle-report">';
+            html += '<div class="bundle-report-head"><span>Bundled ' + escapeHtml(report.entryName) + '</span><span>' + formatBytes(report.finalBytes) + '</span></div>';
+            html += '<div class="bundle-stats-line">';
+            html += report.cssCount + ' CSS · ' + report.jsCount + ' JS · ' + report.imgInlined + ' image' + (report.imgInlined === 1 ? '' : 's') + ' inlined';
+            html += '</div>';
+            html += '</div>';
+
+            if (report.largeFiles.length > 0) {
+              html += '<div class="large-media-tip">';
+              html += '<strong>Tip for ultra-fast links:</strong> ';
+              html += report.largeFiles.length + ' large media file' + (report.largeFiles.length === 1 ? '' : 's') + ' (50 KB+) ' + (report.largeFiles.length === 1 ? 'was' : 'were') + ' skipped so your shareable link stays fast. Host them on an external URL (e.g. CDN or image host) instead:';
+              html += '<ul class="large-media-list">';
+              report.largeFiles.slice(0, 6).forEach(function (lf) {
+                html += '<li>' + escapeHtml(lf.name) + ' (' + formatBytes(lf.size) + ')</li>';
+              });
+              if (report.largeFiles.length > 6) {
+                html += '<li>...and ' + (report.largeFiles.length - 6) + ' more</li>';
+              }
+              html += '</ul></div>';
+            }
+          }
+          uploadReportSlots.forEach(function (slot) {
+            slot.innerHTML = html;
+          });
+
+          if (report && report.largeFiles.length > 0) {
+            var count = report.largeFiles.length;
+            el.mediaNoticeText.textContent =
+              count + ' large media file' + (count === 1 ? '' : 's') + ' (50 KB+) skipped during ZIP bundling — use external image URLs for fastest link loading.';
+            el.mediaNotice.classList.add('show');
+          } else {
+            el.mediaNotice.classList.remove('show');
+          }
+        }
+
+        async function inlineCssUrls(cssText, cssDir, rootPrefix, zipMap, largeMap, stats) {
+          var urlRe = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
+          var matches = [];
+          var m;
+          while ((m = urlRe.exec(cssText)) !== null) {
+            matches.push({ full: m[0], ref: m[2] });
+          }
+          var out = cssText;
+          for (var i = 0; i < matches.length; i++) {
+            var item = matches[i];
+            if (isExternalRef(item.ref)) continue;
+            var entry = findZipEntry(zipMap, cssDir, rootPrefix, item.ref);
+            if (!entry) continue;
+            var bytes = await entry.async('uint8array');
+            if (bytes.length < INLINE_IMAGE_LIMIT) {
+              var mime = getMimeType(entry.name);
+              var b64 = window.__hpCrypto.bytesToBase64Url(bytes).replace(/-/g, '+').replace(/_/g, '/');
+              while (b64.length % 4) b64 += '=';
+              var dataUri = 'data:' + mime + ';base64,' + b64;
+              out = out.split(item.full).join('url("' + dataUri + '")');
+              stats.imgInlined++;
+            } else {
+              largeMap[entry.name] = bytes.length;
+            }
+          }
+          return out;
+        }
+
+        async function bundleZipFile(file) {
+          if (typeof JSZip === 'undefined') {
+            throw new Error('JSZip library is still loading or blocked. Check your internet connection.');
+          }
+          var zip = await JSZip.loadAsync(file);
+          var zipMap = {};
+          var htmlCandidates = [];
+          var allEntries = [];
+
+          zip.forEach(function (relPath, entry) {
+            if (entry.dir) return;
+            var norm = normalizeZipPath(relPath);
+            if (!norm || norm.indexOf('__MACOSX/') !== -1 || norm.split('/').pop() === '.DS_Store') return;
+            zipMap[norm] = entry;
+            zipMap[norm.toLowerCase()] = entry;
+            allEntries.push({ norm: norm, entry: entry });
+            if (/\.html?$/i.test(norm)) {
+              htmlCandidates.push({ norm: norm, entry: entry, depth: norm.split('/').length });
+            }
+          });
+
+          if (htmlCandidates.length === 0) {
+            throw new Error('No HTML file found inside this ZIP archive.');
+          }
+
+          // Pick root index.html > shallowest index.html > shallowest *.html
+          htmlCandidates.sort(function (a, b) {
+            var aIsIndex = /(^|\/)index\.html?$/i.test(a.norm) ? 0 : 1;
+            var bIsIndex = /(^|\/)index\.html?$/i.test(b.norm) ? 0 : 1;
+            if (aIsIndex !== bIsIndex) return aIsIndex - bIsIndex;
+            return a.depth - b.depth;
+          });
+
+          var mainCandidate = htmlCandidates[0];
+          var htmlDir = dirname(mainCandidate.norm);
+          var rawHtml = await mainCandidate.entry.async('string');
+
+          var parser = new DOMParser();
+          var doc = parser.parseFromString(rawHtml, 'text/html');
+          var hasDoctype = /^\s*<!doctype/i.test(rawHtml);
+
+          var stats = { cssCount: 0, jsCount: 0, imgInlined: 0 };
+          var largeMap = {};
+
+          // 1. Inline local <link rel="stylesheet">
+          var styleLinks = Array.prototype.slice.call(doc.querySelectorAll('link[rel~="stylesheet"][href]'));
+          for (var i = 0; i < styleLinks.length; i++) {
+            var link = styleLinks[i];
+            var href = link.getAttribute('href') || '';
+            if (isExternalRef(href)) continue;
+            var cssEntry = findZipEntry(zipMap, htmlDir, htmlDir, href);
+            if (!cssEntry) continue;
+            var cssText = await cssEntry.async('string');
+            cssText = await inlineCssUrls(cssText, dirname(normalizeZipPath(cssEntry.name)), htmlDir, zipMap, largeMap, stats);
+            var styleEl = doc.createElement('style');
+            styleEl.setAttribute('data-bundled', normalizeZipPath(cssEntry.name));
+            var media = link.getAttribute('media');
+            if (media) styleEl.setAttribute('media', media);
+            styleEl.textContent = cssText;
+            link.parentNode.replaceChild(styleEl, link);
+            stats.cssCount++;
+          }
+
+          // 2. Inline url(...) inside existing <style> tags
+          var inlineStyles = Array.prototype.slice.call(doc.querySelectorAll('style'));
+          for (var s = 0; s < inlineStyles.length; s++) {
+            var st = inlineStyles[s];
+            if (st.getAttribute('data-bundled')) continue;
+            if (/url\(/i.test(st.textContent || '')) {
+              st.textContent = await inlineCssUrls(st.textContent, htmlDir, htmlDir, zipMap, largeMap, stats);
+            }
+          }
+
+          // 3. Inline local <script src="...">
+          var scripts = Array.prototype.slice.call(doc.querySelectorAll('script[src]'));
+          for (var j = 0; j < scripts.length; j++) {
+            var scr = scripts[j];
+            var src = scr.getAttribute('src') || '';
+            if (isExternalRef(src)) continue;
+            var jsEntry = findZipEntry(zipMap, htmlDir, htmlDir, src);
+            if (!jsEntry) continue;
+            var jsText = await jsEntry.async('string');
+            // Escape closing script tags safely
+            jsText = jsText.replace(/<\/script/gi, '<\\/script');
+            var newScr = doc.createElement('script');
+            var scrType = scr.getAttribute('type');
+            if (scrType) newScr.setAttribute('type', scrType);
+            newScr.setAttribute('data-bundled', normalizeZipPath(jsEntry.name));
+            newScr.textContent = jsText;
+            scr.parentNode.replaceChild(newScr, scr);
+            stats.jsCount++;
+          }
+
+          // 4. Inline small local images, favicons & sources (< 50 KB)
+          var assetNodes = Array.prototype.slice.call(
+            doc.querySelectorAll('img[src], link[rel~="icon"][href], link[rel="shortcut icon"][href], link[rel="apple-touch-icon"][href], source[src], video[poster]')
+          );
+          for (var k = 0; k < assetNodes.length; k++) {
+            var node = assetNodes[k];
+            var attr = node.tagName === 'LINK' ? 'href' : (node.tagName === 'VIDEO' ? 'poster' : 'src');
+            var ref = node.getAttribute(attr) || '';
+            if (isExternalRef(ref)) continue;
+            var assetEntry = findZipEntry(zipMap, htmlDir, htmlDir, ref);
+            if (!assetEntry) continue;
+            var assetBytes = await assetEntry.async('uint8array');
+            var cleanName = normalizeZipPath(assetEntry.name);
+            if (assetBytes.length < INLINE_IMAGE_LIMIT && /^image\//i.test(getMimeType(cleanName))) {
+              var b64a = window.__hpCrypto.bytesToBase64Url(assetBytes).replace(/-/g, '+').replace(/_/g, '/');
+              while (b64a.length % 4) b64a += '=';
+              node.setAttribute(attr, 'data:' + getMimeType(cleanName) + ';base64,' + b64a);
+              stats.imgInlined++;
+            } else if (assetBytes.length >= INLINE_IMAGE_LIMIT) {
+              largeMap[cleanName] = assetBytes.length;
+            }
+          }
+
+          // 5. Inline url(...) inside element style="" attributes
+          var styledEls = Array.prototype.slice.call(doc.querySelectorAll('[style*="url("]'));
+          for (var se = 0; se < styledEls.length; se++) {
+            var elNode = styledEls[se];
+            var updatedStyle = await inlineCssUrls(elNode.getAttribute('style') || '', htmlDir, htmlDir, zipMap, largeMap, stats);
+            elNode.setAttribute('style', updatedStyle);
+          }
+
+          // 6. Detect any remaining large media files inside archive
+          for (var ae = 0; ae < allEntries.length; ae++) {
+            var rec = allEntries[ae];
+            if (MEDIA_EXT_RE.test(rec.norm) && !largeMap[rec.norm]) {
+              var approxSize = (rec.entry._data && typeof rec.entry._data.uncompressedSize === 'number')
+                ? rec.entry._data.uncompressedSize
+                : 0;
+              if (approxSize >= INLINE_IMAGE_LIMIT) {
+                largeMap[rec.norm] = approxSize;
+              }
+            }
+          }
+
+          var bundledHtml = (hasDoctype ? '<!doctype html>\n' : '') + doc.documentElement.outerHTML;
+          var largeFiles = Object.keys(largeMap).map(function (name) {
+            return { name: name, size: largeMap[name] };
+          }).sort(function (a, b) { return b.size - a.size; });
+
+          return {
+            html: bundledHtml,
+            entryName: mainCandidate.norm,
+            cssCount: stats.cssCount,
+            jsCount: stats.jsCount,
+            imgInlined: stats.imgInlined,
+            largeFiles: largeFiles,
+            finalBytes: new TextEncoder().encode(bundledHtml).length
+          };
+        }
+
+        async function handleUploadedFile(file) {
+          var name = file.name || 'upload.html';
+          var lower = name.toLowerCase();
+
+          if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+              var content = String(ev.target.result || '');
+              state.filename = name;
+              el.currentFilename.textContent = name;
+              el.codeInput.value = content;
+              renderBundleReport(null);
+              el.mediaNotice.classList.remove('show');
+              syncHighlightAndGutter();
+              updatePreviewNow();
+              updateMetricsNow();
+              saveWorkNow();
+              closeModal(el.uploadModal);
+              setMobileTab('code');
+              toast('Loaded ' + name, 'success');
+            };
+            reader.onerror = function () {
+              toast('Could not read ' + name, 'error');
+            };
+            reader.readAsText(file);
+            return;
+          }
+
+          if (lower.endsWith('.zip')) {
+            toast('Bundling ' + name + '...', 'info');
+            try {
+              var report = await bundleZipFile(file);
+              state.filename = name.replace(/\.zip$/i, '.html');
+              el.currentFilename.textContent = state.filename;
+              el.codeInput.value = report.html;
+              renderBundleReport(report);
+              syncHighlightAndGutter();
+              updatePreviewNow();
+              updateMetricsNow();
+              saveWorkNow();
+              var summary = 'Bundled ' + report.cssCount + ' CSS, ' + report.jsCount + ' JS, ' + report.imgInlined + ' img';
+              toast(summary, report.largeFiles.length > 0 ? 'warning' : 'success');
+              if (report.largeFiles.length === 0) {
+                closeModal(el.uploadModal);
+                setMobileTab('preview');
+              }
+            } catch (err) {
+              toast(err.message || 'Failed to unzip project.', 'error');
+            }
+            return;
+          }
+
+          toast('Unsupported file type. Upload an .html, .htm, or .zip file.', 'warning');
+        }
+
+        el.fileInput.addEventListener('change', function () {
+          var f = el.fileInput.files && el.fileInput.files[0];
+          if (f) handleUploadedFile(f);
+        });
+
+        // Full-window drag and drop
+        var dragDepth = 0;
+        window.addEventListener('dragenter', function (e) {
+          if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) {
+            dragDepth++;
+            el.windowDropOverlay.classList.add('active');
+          }
+        });
+        window.addEventListener('dragover', function (e) {
+          if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) {
+            e.preventDefault();
+          }
+        });
+        window.addEventListener('dragleave', function () {
+          dragDepth = Math.max(0, dragDepth - 1);
+          if (dragDepth === 0) el.windowDropOverlay.classList.remove('active');
+        });
+        window.addEventListener('drop', function (e) {
+          dragDepth = 0;
+          el.windowDropOverlay.classList.remove('active');
+          var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) {
+            e.preventDefault();
+            handleUploadedFile(f);
+          }
+        });
+
+        el.mediaNoticeDismiss.addEventListener('click', function () {
+          el.mediaNotice.classList.remove('show');
+        });
+
+        /* ---------------------------------------------------------
+           Templates, Wrap, Clear, Preview Viewport, Mobile Tabs
+           --------------------------------------------------------- */
+        function loadTemplate(key) {
+          if (!key || !TEMPLATES[key]) return;
+          el.codeInput.value = TEMPLATES[key];
+          state.filename = key === 'blank' ? 'index.html' : (key + '.html');
+          el.currentFilename.textContent = state.filename;
+          renderBundleReport(null);
+          el.mediaNotice.classList.remove('show');
+          syncHighlightAndGutter();
+          updatePreviewNow();
+          updateMetricsNow();
+          saveWorkNow();
+          el.templateSelect.value = '';
+          el.mobileTemplateSelect.value = '';
+          toast('Loaded template', 'success');
+        }
+
+        el.templateSelect.addEventListener('change', function () {
+          loadTemplate(el.templateSelect.value);
+        });
+        el.mobileTemplateSelect.addEventListener('change', function () {
+          loadTemplate(el.mobileTemplateSelect.value);
+          if (el.workspace.dataset.mobileTab === 'upload') setMobileTab('code');
+        });
+
+        function applyWordWrap(on) {
+          state.wordWrap = on;
+          el.editorSurface.classList.toggle('wrap', on);
+          el.wrapToggle.classList.toggle('active', on);
+          el.wrapToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+          try { localStorage.setItem(STORAGE_WRAP_KEY, on ? '1' : '0'); } catch (e) {}
+        }
+
+        el.wrapToggle.addEventListener('click', function () {
+          applyWordWrap(!state.wordWrap);
+        });
+
+        el.clearBtn.addEventListener('click', function () {
+          openModal(el.clearModal);
+        });
+
+        el.confirmClearBtn.addEventListener('click', function () {
+          closeModal(el.clearModal);
+          el.codeInput.value = TEMPLATES.blank;
+          state.filename = 'index.html';
+          el.currentFilename.textContent = state.filename;
+          renderBundleReport(null);
+          el.mediaNotice.classList.remove('show');
+          syncHighlightAndGutter();
+          updatePreviewNow();
+          updateMetricsNow();
+          saveWorkNow();
+          toast('Editor cleared', 'info');
+        });
+
+        // Preview viewport toggles
+        var deviceBtns = Array.prototype.slice.call(document.querySelectorAll('[data-viewport]'));
+        deviceBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            deviceBtns.forEach(function (b) { b.classList.remove('active'); });
+            btn.classList.add('active');
+            var width = btn.getAttribute('data-viewport');
+            if (width === '100%') {
+              el.previewStage.classList.remove('framed');
+              el.previewFrameShell.style.width = '100%';
+            } else {
+              el.previewStage.classList.add('framed');
+              el.previewFrameShell.style.width = width;
+            }
+          });
+        });
+
+        el.refreshPreviewBtn.addEventListener('click', function () {
+          updatePreviewNow();
+          toast('Preview refreshed', 'info');
+        });
+
+        // Mobile tabs
+        function setMobileTab(tab) {
+          el.workspace.dataset.mobileTab = tab;
+          document.querySelectorAll('.mobile-tab').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+          });
+          if (tab === 'preview') {
+            updatePreviewNow();
+          }
+        }
+        document.querySelectorAll('.mobile-tab').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            setMobileTab(btn.getAttribute('data-tab'));
+          });
+        });
+
+        // Modal open/close wiring
+        el.openUploadBtn.addEventListener('click', function () {
+          openModal(el.uploadModal);
+        });
+        el.deployBtn.addEventListener('click', deployAndCopy);
+        el.brandLink.addEventListener('click', function (e) {
+          e.preventDefault();
+        });
+
+        document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            closeModal(document.getElementById(btn.getAttribute('data-close-modal')));
+          });
+        });
+        document.querySelectorAll('.modal-backdrop').forEach(function (backdrop) {
+          backdrop.addEventListener('click', function (e) {
+            if (e.target === backdrop) closeModal(backdrop);
+          });
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            document.querySelectorAll('.modal-backdrop.open').forEach(closeModal);
+          }
+        });
+
+        // Restore persisted preferences & code
+        try {
+          var savedSplit = parseFloat(localStorage.getItem(STORAGE_SPLIT_KEY));
+          if (!isNaN(savedSplit)) applySplitPercent(savedSplit);
+          var savedWrap = localStorage.getItem(STORAGE_WRAP_KEY);
+          if (savedWrap === '1') applyWordWrap(true);
+          var savedName = localStorage.getItem(STORAGE_NAME_KEY);
+          if (savedName) {
+            state.filename = savedName;
+            el.currentFilename.textContent = savedName;
+          }
+          var savedCode = localStorage.getItem(STORAGE_CODE_KEY);
+          if (savedCode !== null && savedCode.length > 0) {
+            el.codeInput.value = savedCode;
+          } else {
+            el.codeInput.value = TEMPLATES.portfolio;
+            state.filename = 'portfolio.html';
+            el.currentFilename.textContent = state.filename;
+          }
+        } catch (err) {
+          el.codeInput.value = TEMPLATES.portfolio;
+        }
+
+        // Initial render
+        syncHighlightAndGutter();
+        updatePreviewNow();
+        updateMetricsNow();
+
+        // Support navigating into #v= or #p= via hash change
+        window.addEventListener('hashchange', function () {
+          window.__hpHandleHash();
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initStudio);
+      } else {
+        initStudio();
+      }
+    })();
+  </script>
+</body>
+</html>

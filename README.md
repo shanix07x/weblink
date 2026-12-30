@@ -1,11 +1,23 @@
-<div align="center">
+# HashPage
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Zero-database static HTML and ZIP hosting platform with a live code editor, AES-256-GCM password protection, ZIP auto-bundling, downloadable QR codes, and instant URL hash deployment (`#v=` and `#p=`).
 
-  <h1>Built with AI Studio</h2>
+## Deploy to Vercel
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+No environment variables, database, or backend setup are required — everything runs 100% client-side in `index.html`.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+### Option 1: GitHub + Vercel Dashboard
+1. Push this repository to GitHub.
+2. Open [vercel.com/new](https://vercel.com/new) and import the repository.
+3. Click **Deploy** — `vercel.json` automatically configures Vite (`npm run build` -> `dist`).
 
-</div>
+### Option 2: Vercel CLI
+```bash
+npx vercel --prod
+```
+
+## Local Development
+```bash
+npm install
+npm run dev
+```

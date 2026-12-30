@@ -1,0 +1,6 @@
+{
+  "name": "HashPage",
+  "description": "Zero-database static HTML and ZIP hosting platform with live code editing, password protection, QR sharing, and instant URL hash deployment.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
